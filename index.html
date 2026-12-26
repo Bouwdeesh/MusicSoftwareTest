@@ -174,7 +174,12 @@ const INSTRUMENTS = {
   ]}
 };
 
+function isValidInstrument(id){
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(INSTRUMENTS, id);
+}
+
 function configureTrack(tr, instId){
+  if(!isValidInstrument(instId)) return;
   const inst = INSTRUMENTS[instId];
   tr.instrument = instId;
   tr.name = inst.label;
@@ -647,7 +652,7 @@ function applyData(data){
   if(!data || !Array.isArray(data.steps)) return;
   if(Array.isArray(data.instruments)){
     data.instruments.forEach((id, i) => {
-      if(i < tracks.length && typeof id === 'string' && INSTRUMENTS[id]) configureTrack(tracks[i], id);
+      if(i < tracks.length && isValidInstrument(id)) configureTrack(tracks[i], id);
     });
   }
   tracks.forEach((t, i) => {
@@ -881,6 +886,7 @@ function buildUI(){
 
     const sel = document.createElement('select');
     sel.className = 'inst';
+    sel.setAttribute('aria-label', 'Instrument');
     Object.entries(INSTRUMENTS).forEach(([id, inst]) => {
       const opt = document.createElement('option');
       opt.value = id;
@@ -1003,9 +1009,9 @@ function loadStored(){
     const auto = JSON.parse(localStorage.getItem('pbc-autosave'));
     if(auto) applyData(auto);
     const s = JSON.parse(localStorage.getItem('pbc-slots'));
-    if(Array.isArray(s) && s.length === SLOT_COUNT) slots = s;
+    if(Array.isArray(s) && s.length === SLOT_COUNT) slots = s.map(x => x && Array.isArray(x.steps) ? x : null);
     const g = JSON.parse(localStorage.getItem('pbc-song'));
-    if(Array.isArray(g) && g.length === SLOT_COUNT) song = g;
+    if(Array.isArray(g) && g.length === SLOT_COUNT) song = g.map(x => Number.isInteger(x) && x >= 1 && x <= SLOT_COUNT ? x : null);
   } catch(e) {}
   renderSlots();
   renderSongCells();
