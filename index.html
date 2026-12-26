@@ -714,20 +714,20 @@ function serialize(){
   };
 }
 
-function normalizeNote(tr, x){
+function normalizeNote(tr, x, maxLen){
   if(x === null || x === undefined) return null;
   if(typeof x === 'number') x = { v:x, l:1 };
   if(typeof x !== 'object' || Array.isArray(x)) return null;
   const max = isPitched(tr) ? 127 : tr.pads.length - 1;
   if(!Number.isInteger(x.v) || x.v < 0 || x.v > max) return null;
-  const l = Number.isInteger(x.l) && x.l >= 1 ? Math.min(x.l, STEPS) : 1;
+  const l = Number.isInteger(x.l) && x.l >= 1 ? Math.min(x.l, maxLen) : 1;
   return { v:x.v, l };
 }
 
-function normalizeStepValue(tr, v){
+function normalizeStepValue(tr, v, maxLen){
   if(v === null || v === undefined) return [];
   const arr = Array.isArray(v) ? v : [v];
-  return arr.map(x => normalizeNote(tr, x)).filter(Boolean);
+  return arr.map(x => normalizeNote(tr, x, maxLen)).filter(Boolean);
 }
 
 function applyData(data){
@@ -748,7 +748,7 @@ function applyData(data){
   }
   tracks.forEach((t, i) => {
     const s = data.steps[i];
-    if(Array.isArray(s) && s.length === STEPS) t.steps = s.map(v => normalizeStepValue(t, v));
+    if(Array.isArray(s) && s.length === STEPS) t.steps = s.map((v, si) => normalizeStepValue(t, v, STEPS - si));
     const sel = Array.isArray(data.selected) ? data.selected[i] : null;
     if(Number.isInteger(sel) && sel >= 0 && sel < t.pads.length) t.selected = sel;
   });
@@ -767,6 +767,35 @@ function applyData(data){
 
 function persistAuto(){
   try { localStorage.setItem('pbc-autosave', JSON.stringify(serialize())); } catch(e) {}
+}
+
+function persistSettings(){
+  try { localStorage.setItem('pbc-settings', JSON.stringify({ bpm, volume:masterVolume, fx })); } catch(e) {}
+}
+
+function loadSettings(){
+  try {
+    const s = JSON.parse(localStorage.getItem('pbc-settings'));
+    if(!s || typeof s !== 'object') return;
+    if(Number.isInteger(s.bpm) && s.bpm >= 60 && s.bpm <= 180){
+      bpm = s.bpm;
+      bpmInput.value = bpm;
+      bpmVal.textContent = bpm;
+    }
+    if(Number.isInteger(s.volume) && s.volume >= 0 && s.volume <= 100){
+      masterVolume = s.volume;
+      document.getElementById('vol').value = masterVolume;
+    }
+    if(s.fx && typeof s.fx === 'object'){
+      ['delay', 'reverb', 'chorus', 'drive'].forEach(k => {
+        if(Number.isInteger(s.fx[k]) && s.fx[k] >= 0 && s.fx[k] <= 100){
+          fx[k] = s.fx[k];
+          const el = document.getElementById('fx' + k.charAt(0).toUpperCase() + k.slice(1));
+          if(el) el.value = fx[k];
+        }
+      });
+    }
+  } catch(e) {}
 }
 function persistSlots(){
   try { localStorage.setItem('pbc-slots', JSON.stringify(slots)); } catch(e) {}
@@ -888,12 +917,13 @@ function renderRoll(){
       cell.addEventListener('click', () => {
         const found = noteAt(tr, s, midi);
         if(found){
-          if(found.note.l === rollLen){
+          const newLen = Math.min(rollLen, STEPS - found.step);
+          if(newLen === found.note.l){
             tr.steps[found.step] = tr.steps[found.step].filter(n => n !== found.note);
             statusEl.textContent = 'Note entfernt';
           } else {
-            found.note.l = Math.min(rollLen, STEPS - found.step);
-            statusEl.textContent = 'Note auf ' + found.note.l + ' Steps geändert';
+            found.note.l = newLen;
+            statusEl.textContent = 'Note auf ' + newLen + ' Steps geändert';
           }
         } else {
           const l = Math.min(rollLen, STEPS - s);
@@ -1166,6 +1196,7 @@ function buildUI(){
       sl.value = tr.fx[key];
       sl.className = 'fx-slider';
       sl.title = title;
+      sl.setAttribute('aria-label', title);
       sl.addEventListener('input', () => {
         tr.fx[key] = parseInt(sl.value, 10);
         applyTrackFx(tr);
@@ -1240,6 +1271,7 @@ document.addEventListener('keydown', e => {
 bpmInput.addEventListener('input', () => {
   bpm = parseInt(bpmInput.value, 10);
   bpmVal.textContent = bpm;
+  persistSettings();
 });
 
 modeBtn.addEventListener('click', () => {
@@ -1265,28 +1297,34 @@ songBtn.addEventListener('click', () => {
 document.getElementById('fxDelay').addEventListener('input', e => {
   fx.delay = parseInt(e.target.value, 10);
   if(delayWet) delayWet.gain.value = fx.delay / 100 * 0.6;
+  persistSettings();
 });
 
 document.getElementById('fxReverb').addEventListener('input', e => {
   fx.reverb = parseInt(e.target.value, 10);
   if(reverbWet) reverbWet.gain.value = fx.reverb / 100 * 0.8;
+  persistSettings();
 });
 
 document.getElementById('vol').addEventListener('input', e => {
   masterVolume = parseInt(e.target.value, 10);
   if(master) master.gain.value = masterVolume / 100;
+  persistSettings();
 });
 
 document.getElementById('fxChorus').addEventListener('input', e => {
   fx.chorus = parseInt(e.target.value, 10);
   if(chorusWet) chorusWet.gain.value = fx.chorus / 100 * 0.6;
+  persistSettings();
 });
 
 document.getElementById('fxDrive').addEventListener('input', e => {
   fx.drive = parseInt(e.target.value, 10);
   if(driveNode) driveNode.curve = driveCurve(fx.drive);
+  persistSettings();
 });
 
+loadSettings();
 buildUI();
 buildSlots();
 buildSongCells();

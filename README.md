@@ -11,7 +11,8 @@ Browser-Music-Box im Retro-Pixelart-Stil. Komplette App in einer einzigen Datei 
 - **Notenlänge einstellbar:** Längen-Buttons 1/2/4/8 Steps; neue Notes übernehmen die gewählte Länge, Klick auf eine existente Note ändert ihre Länge (gleiche Länge = löschen). Längere Notes werden im Raster als abgesetzte Folgezellen sichtbar
 - **4 Sound-Pads pro Spur:** Der zuletzt gewählte Pad bestimmt die Note, die die Steps der Spur spielen; Pads sind per Maus, Touch **und Tastatur (Enter)** spielbar
 - **Bedienung:** Leertaste = Play/Stop, **Solo**-Button pro Spur isoliert Kanäle, **Master-Lautstärke**-Regler, Tooltips an Pattern-/Song-Zellen, Tastatur-Fokus-Ringe
-- **8 Pattern-Slots** zum Speichern/Laden plus Autosave — inkl. Instrument-Belegung, lokal im Browser (localStorage)
+- **8 Pattern-Slots** zum Speichern/Laden plus Autosave — inkl. Instrument- und FX-Belegung, lokal im Browser (localStorage)
+- **Einstellungen persistent:** BPM, Master-Lautstärke und Master-FX (Delay/Reverb/Chorus/Drive) werden ebenfalls lokal gespeichert und beim Start wiederhergestellt
 - **Song-Modus:** Bis zu 8 Patterns zu einer Abfolge verketten; der Transport spielt sie der Reihe nach und stoppt am Ende automatisch
 - **Spurenspezifische Effects:** Pro Spur Delay-Send, Reverb-Send und Lowpass-Filter (Slider D/R/F in jeder Spur); Defaults passen zum Instrument, Instrumentenwechsel behält die FX-Einstellungen
 - **Mehr Effects global:** Delay- und Reverb-Return, dazu **Chorus** (LFO-moduliertes Delay) und **Drive** (WaveShaper-Sättigung) als Master-Effects — FX-Belegung wird pro Pattern gespeichert
