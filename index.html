@@ -417,7 +417,7 @@ function scheduleStep(s, t){
 function firstPlayable(from){
   for(let i = from; i < SLOT_COUNT; i++){
     const p = song[i];
-    if(p && slots[p - 1]) return i;
+    if(p && slots[p - 1] && Array.isArray(slots[p - 1].steps)) return i;
   }
   return -1;
 }
@@ -537,14 +537,18 @@ function applyData(data){
   if(!data || !Array.isArray(data.steps)) return;
   tracks.forEach((t, i) => {
     const s = data.steps[i];
-    if(Array.isArray(s) && s.length === STEPS) t.steps = s.map(v => typeof v === 'number' ? v : null);
-    if(Array.isArray(data.selected) && typeof data.selected[i] === 'number') t.selected = data.selected[i];
+    if(Array.isArray(s) && s.length === STEPS){
+      const max = isMelodic(t) ? 127 : t.pads.length - 1;
+      t.steps = s.map(v => Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+    }
+    const sel = Array.isArray(data.selected) ? data.selected[i] : null;
+    if(Number.isInteger(sel) && sel >= 0 && sel < t.pads.length) t.selected = sel;
   });
   tracks.forEach((t, ti) => {
     renderPads(t, ti);
     renderSteps(t, ti);
   });
-  renderRoll();
+  updateRoll();
 }
 
 function persistAuto(){
@@ -567,7 +571,7 @@ function saveSlot(i){
 }
 
 function loadSlot(i){
-  if(!slots[i]){
+  if(!slots[i] || !Array.isArray(slots[i].steps)){
     statusEl.textContent = 'Pattern P' + (i + 1) + ' ist leer';
     return;
   }
@@ -661,7 +665,9 @@ function renderRoll(){
       const cell = document.createElement('button');
       cell.className = 'roll-cell' + (isBlackKey(midi) ? ' black' : '');
       cell.dataset.step = s;
+      cell.dataset.midi = midi;
       cell.title = midiName(midi) + ' • Step ' + (s + 1);
+      cell.setAttribute('aria-label', midiName(midi) + ' Step ' + (s + 1));
       if(tr.steps[s] === midi) cell.classList.add('on');
       cell.addEventListener('click', () => {
         tr.steps[s] = tr.steps[s] === midi ? null : midi;
@@ -671,12 +677,21 @@ function renderRoll(){
         }
         renderSteps(tr, tracks.indexOf(tr));
         persistAuto();
-        renderRoll();
+        updateRoll();
       });
       rowEl.appendChild(cell);
     }
     rollGrid.appendChild(rowEl);
   }
+}
+
+function updateRoll(){
+  const tr = tracks.find(t => t.id === rollTrackId);
+  rollGrid.querySelectorAll('.roll-cell').forEach(cell => {
+    const midi = Number(cell.dataset.midi);
+    const s = Number(cell.dataset.step);
+    cell.classList.toggle('on', tr.steps[s] === midi);
+  });
 }
 
 function updateRollButtons(){
@@ -746,7 +761,7 @@ function buildUI(){
       tr.steps.fill(null);
       renderSteps(tr, ti);
       persistAuto();
-      renderRoll();
+      updateRoll();
     });
     head.appendChild(clrBtn);
     section.appendChild(head);
@@ -772,7 +787,7 @@ function buildUI(){
           tr.steps[uiStep] = padStepValue(tr, pi);
           renderSteps(tr, ti);
           persistAuto();
-          renderRoll();
+          updateRoll();
         }
       });
       pads.appendChild(b);
@@ -794,7 +809,7 @@ function buildUI(){
         }
         renderSteps(tr, ti);
         persistAuto();
-        renderRoll();
+        updateRoll();
       });
       steps.appendChild(b);
     }
@@ -845,7 +860,7 @@ songBtn.addEventListener('click', () => {
   songMode = !songMode;
   songBtn.textContent = songMode ? 'On' : 'Off';
   songBtn.classList.toggle('on', songMode);
-  if(songMode && playing){
+  if(playing){
     stopTransport();
     startTransport();
   } else {
