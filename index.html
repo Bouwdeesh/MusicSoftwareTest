@@ -32,7 +32,7 @@
   }
   h1 { font-size:28px; color:#ffd319; text-shadow:3px 3px 0 #7a4a00; margin-bottom:4px; }
   .subtitle { font-size:11px; color:#8a8aa3; margin-bottom:20px; }
-  .transport {
+  .transport, .panel {
     display:flex;
     align-items:center;
     gap:16px;
@@ -43,7 +43,10 @@
     box-shadow:0 0 0 4px #3a3a55, inset 2px 2px 0 rgba(255,255,255,.08), inset -2px -2px 0 rgba(0,0,0,.5);
     padding:14px 18px;
     margin-bottom:24px;
+    width:100%;
+    max-width:860px;
   }
+  .transport { flex-direction:column; }
   button {
     font:inherit;
     text-transform:uppercase;
@@ -59,8 +62,15 @@
   #playBtn { font-size:18px; padding:10px 22px; background:#1d7a3c; }
   #playBtn.stop { background:#a33; }
   .bpm { display:flex; align-items:center; gap:8px; font-size:12px; }
-  input[type=range] { width:140px; accent-color:#ffd319; }
+  input[type=range] { width:120px; accent-color:#ffd319; }
   #status { font-size:11px; color:#8a8aa3; width:100%; text-align:center; min-height:14px; }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:4px 0; width:100%; justify-content:center; }
+  .row .label { font-size:11px; color:#8a8aa3; min-width:64px; }
+  .mini { font-size:10px; padding:5px 8px; }
+  .mini.on { background:var(--c,#ffd319); color:#000; }
+  .slot.filled, .song-cell.filled { background:#4a4a6a; }
+  .slot.current { background:#ffd319; color:#000; }
+  .song-cell.playing { outline:3px solid #ffd319; }
   #tracks { display:flex; flex-direction:column; gap:18px; width:100%; max-width:860px; }
   .track {
     background:var(--panel);
@@ -70,8 +80,6 @@
   }
   .track-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
   .track-name { color:var(--c); font-size:16px; text-shadow:2px 2px 0 #000; margin-right:auto; }
-  .mini { font-size:10px; padding:5px 8px; }
-  .mini.on { background:var(--c); color:#000; }
   .rec.on { background:#ff2d2d; color:#000; animation:blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity:.35; } }
   .pads, .steps { display:flex; gap:6px; margin-bottom:8px; }
@@ -86,32 +94,70 @@
     box-shadow:inset 2px 2px 0 rgba(255,255,255,.35), inset -2px -2px 0 rgba(0,0,0,.4), 0 0 8px var(--c);
   }
   .step.head { outline:3px solid #ffd319; outline-offset:1px; }
-  footer { margin-top:24px; font-size:10px; color:#8a8aa3; text-align:center; line-height:1.8; max-width:720px; }
+  #rollGrid { display:flex; flex-direction:column; gap:2px; margin-top:8px; width:100%; }
+  .roll-row { display:flex; gap:2px; align-items:center; }
+  .roll-label { font-size:8px; color:#8a8aa3; width:36px; flex:none; }
+  .roll-cell { flex:1; max-width:44px; height:14px; padding:0; border-width:2px; background:#26263c; }
+  .roll-cell.black { background:#181826; }
+  .roll-cell.on { background:var(--rc,#5dd9ff); }
+  .roll-cell.head { outline:2px solid #ffd319; }
+  footer { margin-top:8px; font-size:10px; color:#8a8aa3; text-align:center; line-height:1.8; max-width:720px; }
 </style>
 </head>
 <body>
 <h1>Pixel Beat Box</h1>
-<div class="subtitle">5 Tracks • Tile-Sequencer • Loop &amp; Record</div>
+<div class="subtitle">5 Tracks • Tile-Sequencer • Piano Roll • Loop &amp; Record</div>
 <div class="transport">
   <button id="playBtn">▶ Play</button>
   <label class="bpm">BPM <input id="bpm" type="range" min="60" max="180" value="120"><span id="bpmVal">120</span></label>
   <div id="status">Stopped</div>
 </div>
+<div class="panel" id="patternPanel">
+  <div class="row">
+    <span class="label">Pattern</span>
+    <button id="modeBtn" class="mini">Load</button>
+    <span class="row" id="slots" style="width:auto"></span>
+  </div>
+  <div class="row">
+    <span class="label">Song</span>
+    <button id="songBtn" class="mini">Off</button>
+    <span class="row" id="songCells" style="width:auto"></span>
+  </div>
+  <div class="row">
+    <span class="label">FX</span>
+    <label class="bpm">Delay <input id="fxDelay" type="range" min="0" max="100" value="30"></label>
+    <label class="bpm">Reverb <input id="fxReverb" type="range" min="0" max="100" value="20"></label>
+  </div>
+</div>
 <main id="tracks"></main>
+<div class="panel" id="rollPanel">
+  <div class="row">
+    <span class="label">Piano Roll</span>
+    <button class="mini rollTrack" data-track="lead">Lead</button>
+    <button class="mini rollTrack" data-track="bass">Bass</button>
+    <button class="mini rollTrack" data-track="bell">Bell</button>
+  </div>
+  <div id="rollGrid"></div>
+</div>
 <footer>
-  Step-Kacheln anklicken = Notes togglen • Pads wählen die Note und spielen live<br>
-  REC an + während des Loops Pads spielen = Aufnahme, quantisiert auf den aktuellen Step
+  Step-Kacheln = Notes togglen • Pads wählen Note &amp; spielen live • Piano Roll: Raster für Lead/Bass/Bell<br>
+  REC an + im Loop Pads spielen = Aufnahme • Pattern: Load/Save umschalten, dann Slot klicken • Song verkettet Slots<br>
+  Alles wird lokal im Browser gespeichert (localStorage)
 </footer>
 <script>
 const STEPS = 16;
+const SLOT_COUNT = 8;
+const ROLL_ROWS = 24;
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const BLACK_KEYS = [1,3,6,8,10];
 
 const TRACK_DEFS = [
   { id:'lead', name:'Lead', color:'#ff5d5d', kind:'lead',
-    pads:[{label:'A3',freq:220},{label:'C4',freq:261.63},{label:'E4',freq:329.63},{label:'G4',freq:392}] },
+    pads:[{label:'A3',midi:57},{label:'C4',midi:60},{label:'E4',midi:64},{label:'G4',midi:67}] },
   { id:'bass', name:'Bass', color:'#ff9f1c', kind:'bass',
-    pads:[{label:'A1',freq:55},{label:'C2',freq:65.41},{label:'D2',freq:73.42},{label:'E2',freq:82.41}] },
+    pads:[{label:'A1',midi:33},{label:'C2',midi:36},{label:'D2',midi:38},{label:'E2',midi:40}] },
   { id:'bell', name:'Bell', color:'#5dd9ff', kind:'bell',
-    pads:[{label:'A5',freq:880},{label:'C6',freq:1046.5},{label:'E6',freq:1318.5},{label:'A6',freq:1760}] },
+    pads:[{label:'A5',midi:81},{label:'C6',midi:84},{label:'E6',midi:88},{label:'A6',midi:93}] },
   { id:'pad', name:'Pad', color:'#b28dff', kind:'pad',
     pads:[
       {label:'Am',freqs:[220,261.63,329.63]},
@@ -125,19 +171,47 @@ const TRACK_DEFS = [
 
 const tracks = TRACK_DEFS.map(def => ({ ...def, steps:Array(STEPS).fill(null), selected:0, rec:false, mute:false }));
 
-let ctx = null, master = null, delayIn = null, noiseBuf = null;
-let playing = false, bpm = 120, step = 0, nextTime = 0, timer = null, raf = null;
+let ctx = null, master = null, delayIn = null, delayWet = null, reverbIn = null, reverbWet = null, noiseBuf = null;
+let playing = false, bpm = 120, step = 0, nextTime = 0, timer = null, raf = null, playToken = 0;
 let uiStep = 0;
 const uiQueue = [];
+const fx = { delay:30, reverb:20 };
+
+let slots = Array(SLOT_COUNT).fill(null);
+let song = Array(SLOT_COUNT).fill(null);
+let currentSlot = null;
+let patternMode = 'load';
+let songMode = false, songPos = 0, songJustStarted = false, songEnding = false;
+let rollTrackId = 'lead';
 
 const tracksEl = document.getElementById('tracks');
 const statusEl = document.getElementById('status');
 const playBtn = document.getElementById('playBtn');
 const bpmInput = document.getElementById('bpm');
 const bpmVal = document.getElementById('bpmVal');
+const modeBtn = document.getElementById('modeBtn');
+const songBtn = document.getElementById('songBtn');
+const rollPanel = document.getElementById('rollPanel');
+const rollGrid = document.getElementById('rollGrid');
+
+function midiToFreq(m){ return 440 * Math.pow(2, (m - 69) / 12); }
+function midiName(m){ return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
+function isBlackKey(m){ return BLACK_KEYS.includes(m % 12); }
+function isMelodic(tr){ return tr.kind === 'lead' || tr.kind === 'bass' || tr.kind === 'bell'; }
+function padStepValue(tr, pi){ return isMelodic(tr) ? tr.pads[pi].midi : pi; }
 
 function audioSupported(){
   return !!(window.AudioContext || window.webkitAudioContext);
+}
+
+function makeImpulse(seconds, decay){
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for(let ch = 0; ch < 2; ch++){
+    const d = buf.getChannelData(ch);
+    for(let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+  }
+  return buf;
 }
 
 function ensureAudio(){
@@ -153,13 +227,21 @@ function ensureAudio(){
     delay.delayTime.value = 0.27;
     const fb = ctx.createGain();
     fb.gain.value = 0.3;
-    const wet = ctx.createGain();
-    wet.gain.value = 0.18;
+    delayWet = ctx.createGain();
+    delayWet.gain.value = fx.delay / 100 * 0.6;
     delayIn.connect(delay);
     delay.connect(fb);
     fb.connect(delay);
-    delay.connect(wet);
-    wet.connect(master);
+    delay.connect(delayWet);
+    delayWet.connect(master);
+    reverbIn = ctx.createGain();
+    const convolver = ctx.createConvolver();
+    convolver.buffer = makeImpulse(2.2, 2.5);
+    reverbWet = ctx.createGain();
+    reverbWet.gain.value = fx.reverb / 100 * 0.8;
+    reverbIn.connect(convolver);
+    convolver.connect(reverbWet);
+    reverbWet.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = noiseBuf.getChannelData(0);
     for(let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -195,6 +277,7 @@ function playLead(freq, t){
   filter.connect(g);
   g.connect(master);
   g.connect(delayIn);
+  g.connect(reverbIn);
   osc.start(t);
   osc.stop(t + 0.3);
 }
@@ -225,6 +308,7 @@ function playBell(freq, t){
     osc.connect(g);
     g.connect(master);
     g.connect(delayIn);
+    g.connect(reverbIn);
     osc.start(t);
     osc.stop(t + decay + 0.1);
   });
@@ -248,6 +332,7 @@ function playPad(freqs, t){
       osc.connect(filter);
       filter.connect(g);
       g.connect(master);
+      g.connect(reverbIn);
       osc.start(t);
       osc.stop(t + 2.3);
     });
@@ -311,13 +396,12 @@ function playDrum(kind, t){
   }
 }
 
-function trigger(track, padIdx, t){
-  const pad = track.pads[padIdx];
-  if(track.kind === 'lead') playLead(pad.freq, t);
-  else if(track.kind === 'bass') playBass(pad.freq, t);
-  else if(track.kind === 'bell') playBell(pad.freq, t);
-  else if(track.kind === 'pad') playPad(pad.freqs, t);
-  else playDrum(pad.drum, t);
+function trigger(track, data, t){
+  if(track.kind === 'lead') playLead(midiToFreq(data), t);
+  else if(track.kind === 'bass') playBass(midiToFreq(data), t);
+  else if(track.kind === 'bell') playBell(midiToFreq(data), t);
+  else if(track.kind === 'pad') playPad(track.pads[data].freqs, t);
+  else playDrum(track.pads[data].drum, t);
 }
 
 function secondsPerStep(){ return 60 / bpm / 4; }
@@ -330,8 +414,41 @@ function scheduleStep(s, t){
   }
 }
 
+function firstPlayable(from){
+  for(let i = from; i < SLOT_COUNT; i++){
+    const p = song[i];
+    if(p && slots[p - 1]) return i;
+  }
+  return -1;
+}
+
 function scheduler(){
+  if(songEnding) return;
   while(nextTime < ctx.currentTime + 0.12){
+    if(step === 0 && songMode){
+      if(songJustStarted){
+        songJustStarted = false;
+      } else {
+        const next = firstPlayable(songPos + 1);
+        if(next === -1){
+          songEnding = true;
+          const token = playToken;
+          const ms = Math.max(0, (nextTime - ctx.currentTime) * 1000);
+          setTimeout(() => {
+            if(token === playToken){
+              stopTransport();
+              statusEl.textContent = 'Song beendet';
+            }
+          }, ms);
+          return;
+        }
+        songPos = next;
+        currentSlot = song[songPos] - 1;
+        applyData(slots[currentSlot]);
+        renderSlots();
+        highlightSongCell();
+      }
+    }
     scheduleStep(step, nextTime);
     uiQueue.push({ step, time:nextTime });
     nextTime += secondsPerStep();
@@ -342,7 +459,8 @@ function scheduler(){
 function statusText(){
   const recNames = tracks.filter(t => t.rec).map(t => t.name);
   const rec = recNames.length ? ' • REC: ' + recNames.join(', ') : '';
-  return (playing ? 'Playing • Step ' + (uiStep + 1) : 'Stopped') + rec;
+  const songInfo = songMode ? 'Song ' + (songPos + 1) + '/' + SLOT_COUNT + ' • ' : '';
+  return songInfo + (playing ? 'Playing • Step ' + (uiStep + 1) : 'Stopped') + rec;
 }
 
 function updateHead(){
@@ -351,6 +469,8 @@ function updateHead(){
     const tile = row.children[uiStep];
     if(tile) tile.classList.add('head');
   });
+  document.querySelectorAll('.roll-cell.head').forEach(el => el.classList.remove('head'));
+  document.querySelectorAll('.roll-cell[data-step="' + uiStep + '"]').forEach(el => el.classList.add('head'));
   statusEl.textContent = statusText();
 }
 
@@ -362,6 +482,207 @@ function drawPlayhead(){
     updateHead();
   }
   raf = requestAnimationFrame(drawPlayhead);
+}
+
+function startTransport(){
+  songEnding = false;
+  playToken++;
+  if(songMode){
+    const pos = firstPlayable(0);
+    if(pos === -1){
+      statusEl.textContent = 'Song: erst Patterns in Slots speichern';
+      return;
+    }
+    songPos = pos;
+    songJustStarted = true;
+    currentSlot = song[songPos] - 1;
+    applyData(slots[currentSlot]);
+    renderSlots();
+  }
+  playing = true;
+  step = 0;
+  uiStep = 0;
+  nextTime = ctx.currentTime + 0.06;
+  uiQueue.length = 0;
+  timer = setInterval(scheduler, 25);
+  raf = requestAnimationFrame(drawPlayhead);
+  playBtn.textContent = '■ Stop';
+  playBtn.classList.add('stop');
+  highlightSongCell();
+  statusEl.textContent = statusText();
+}
+
+function stopTransport(){
+  playing = false;
+  playToken++;
+  clearInterval(timer);
+  cancelAnimationFrame(raf);
+  uiQueue.length = 0;
+  document.querySelectorAll('.step.head').forEach(el => el.classList.remove('head'));
+  document.querySelectorAll('.roll-cell.head').forEach(el => el.classList.remove('head'));
+  playBtn.textContent = '▶ Play';
+  playBtn.classList.remove('stop');
+  highlightSongCell();
+  statusEl.textContent = statusText();
+}
+
+function serialize(){
+  return {
+    steps: tracks.map(t => t.steps.slice()),
+    selected: tracks.map(t => t.selected)
+  };
+}
+
+function applyData(data){
+  if(!data || !Array.isArray(data.steps)) return;
+  tracks.forEach((t, i) => {
+    const s = data.steps[i];
+    if(Array.isArray(s) && s.length === STEPS) t.steps = s.map(v => typeof v === 'number' ? v : null);
+    if(Array.isArray(data.selected) && typeof data.selected[i] === 'number') t.selected = data.selected[i];
+  });
+  tracks.forEach((t, ti) => {
+    renderPads(t, ti);
+    renderSteps(t, ti);
+  });
+  renderRoll();
+}
+
+function persistAuto(){
+  try { localStorage.setItem('pbc-autosave', JSON.stringify(serialize())); } catch(e) {}
+}
+function persistSlots(){
+  try { localStorage.setItem('pbc-slots', JSON.stringify(slots)); } catch(e) {}
+}
+function persistSong(){
+  try { localStorage.setItem('pbc-song', JSON.stringify(song)); } catch(e) {}
+}
+
+function saveSlot(i){
+  slots[i] = serialize();
+  currentSlot = i;
+  persistSlots();
+  persistAuto();
+  renderSlots();
+  statusEl.textContent = 'Pattern P' + (i + 1) + ' gespeichert';
+}
+
+function loadSlot(i){
+  if(!slots[i]){
+    statusEl.textContent = 'Pattern P' + (i + 1) + ' ist leer';
+    return;
+  }
+  applyData(slots[i]);
+  currentSlot = i;
+  persistAuto();
+  renderSlots();
+  statusEl.textContent = 'Pattern P' + (i + 1) + ' geladen';
+}
+
+function renderSlots(){
+  [...document.getElementById('slots').children].forEach((b, i) => {
+    b.classList.toggle('filled', !!slots[i]);
+    b.classList.toggle('current', currentSlot === i);
+  });
+}
+
+function buildSlots(){
+  const wrap = document.getElementById('slots');
+  for(let i = 0; i < SLOT_COUNT; i++){
+    const b = document.createElement('button');
+    b.className = 'mini slot';
+    b.textContent = 'P' + (i + 1);
+    b.addEventListener('click', () => {
+      if(patternMode === 'save') saveSlot(i);
+      else loadSlot(i);
+    });
+    wrap.appendChild(b);
+  }
+}
+
+function songOptions(){
+  const filled = [];
+  slots.forEach((s, i) => { if(s) filled.push(i + 1); });
+  return [null].concat(filled);
+}
+
+function cycleSongCell(i){
+  const opts = songOptions();
+  if(opts.length <= 1){
+    statusEl.textContent = 'Erst Patterns in Slots speichern';
+    return;
+  }
+  const idx = opts.indexOf(song[i]);
+  song[i] = opts[(idx + 1) % opts.length];
+  persistSong();
+  renderSongCells();
+}
+
+function renderSongCells(){
+  [...document.getElementById('songCells').children].forEach((b, i) => {
+    b.textContent = song[i] ? 'P' + song[i] : '·';
+    b.classList.toggle('filled', !!song[i]);
+  });
+}
+
+function highlightSongCell(){
+  [...document.getElementById('songCells').children].forEach((b, i) => {
+    b.classList.toggle('playing', playing && songMode && i === songPos);
+  });
+}
+
+function buildSongCells(){
+  const wrap = document.getElementById('songCells');
+  for(let i = 0; i < SLOT_COUNT; i++){
+    const b = document.createElement('button');
+    b.className = 'mini song-cell';
+    b.addEventListener('click', () => cycleSongCell(i));
+    wrap.appendChild(b);
+  }
+}
+
+function rollLow(tr){
+  return Math.min.apply(null, tr.pads.map(p => p.midi));
+}
+
+function renderRoll(){
+  const tr = tracks.find(t => t.id === rollTrackId);
+  const low = rollLow(tr);
+  rollPanel.style.setProperty('--rc', tr.color);
+  rollGrid.innerHTML = '';
+  for(let row = ROLL_ROWS - 1; row >= 0; row--){
+    const midi = low + row;
+    const rowEl = document.createElement('div');
+    rowEl.className = 'roll-row';
+    const label = document.createElement('span');
+    label.className = 'roll-label';
+    label.textContent = midiName(midi);
+    rowEl.appendChild(label);
+    for(let s = 0; s < STEPS; s++){
+      const cell = document.createElement('button');
+      cell.className = 'roll-cell' + (isBlackKey(midi) ? ' black' : '');
+      cell.dataset.step = s;
+      cell.title = midiName(midi) + ' • Step ' + (s + 1);
+      if(tr.steps[s] === midi) cell.classList.add('on');
+      cell.addEventListener('click', () => {
+        tr.steps[s] = tr.steps[s] === midi ? null : midi;
+        if(tr.steps[s] !== null && audioSupported()){
+          ensureAudio().catch(() => {});
+          trigger(tr, midi, ctx.currentTime);
+        }
+        renderSteps(tr, tracks.indexOf(tr));
+        persistAuto();
+        renderRoll();
+      });
+      rowEl.appendChild(cell);
+    }
+    rollGrid.appendChild(rowEl);
+  }
+}
+
+function updateRollButtons(){
+  document.querySelectorAll('.rollTrack').forEach(b => {
+    b.classList.toggle('on', b.dataset.track === rollTrackId);
+  });
 }
 
 function renderPads(tr, ti){
@@ -378,7 +699,7 @@ function renderSteps(tr, ti){
     const on = tr.steps[s] !== null;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
-    b.textContent = on ? tr.pads[tr.steps[s]].label : '';
+    b.textContent = on ? (isMelodic(tr) ? midiName(tr.steps[s]) : tr.pads[tr.steps[s]].label) : '';
   });
 }
 
@@ -424,6 +745,8 @@ function buildUI(){
     clrBtn.addEventListener('click', () => {
       tr.steps.fill(null);
       renderSteps(tr, ti);
+      persistAuto();
+      renderRoll();
     });
     head.appendChild(clrBtn);
     section.appendChild(head);
@@ -444,10 +767,12 @@ function buildUI(){
         ensureAudio().catch(err => { statusEl.textContent = err.message; });
         tr.selected = pi;
         renderPads(tr, ti);
-        trigger(tr, pi, ctx.currentTime);
+        trigger(tr, padStepValue(tr, pi), ctx.currentTime);
         if(playing && tr.rec){
-          tr.steps[uiStep] = pi;
+          tr.steps[uiStep] = padStepValue(tr, pi);
           renderSteps(tr, ti);
+          persistAuto();
+          renderRoll();
         }
       });
       pads.appendChild(b);
@@ -462,12 +787,14 @@ function buildUI(){
       b.setAttribute('aria-label', tr.name + ' Step ' + (s + 1));
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => {
-        tr.steps[s] = tr.steps[s] === null ? tr.selected : null;
+        tr.steps[s] = tr.steps[s] === null ? padStepValue(tr, tr.selected) : null;
         if(tr.steps[s] !== null && audioSupported()){
           ensureAudio().catch(() => {});
           trigger(tr, tr.steps[s], ctx.currentTime);
         }
         renderSteps(tr, ti);
+        persistAuto();
+        renderRoll();
       });
       steps.appendChild(b);
     }
@@ -479,31 +806,27 @@ function buildUI(){
   });
 }
 
+function loadStored(){
+  try {
+    const auto = JSON.parse(localStorage.getItem('pbc-autosave'));
+    if(auto) applyData(auto);
+    const s = JSON.parse(localStorage.getItem('pbc-slots'));
+    if(Array.isArray(s) && s.length === SLOT_COUNT) slots = s;
+    const g = JSON.parse(localStorage.getItem('pbc-song'));
+    if(Array.isArray(g) && g.length === SLOT_COUNT) song = g;
+  } catch(e) {}
+  renderSlots();
+  renderSongCells();
+}
+
 playBtn.addEventListener('click', async () => {
   if(!audioSupported()){
     statusEl.textContent = 'Web Audio nicht unterstützt';
     return;
   }
   await ensureAudio();
-  playing = !playing;
-  if(playing){
-    step = 0;
-    uiStep = 0;
-    nextTime = ctx.currentTime + 0.06;
-    uiQueue.length = 0;
-    timer = setInterval(scheduler, 25);
-    raf = requestAnimationFrame(drawPlayhead);
-    playBtn.textContent = '■ Stop';
-    playBtn.classList.add('stop');
-  } else {
-    clearInterval(timer);
-    cancelAnimationFrame(raf);
-    uiQueue.length = 0;
-    document.querySelectorAll('.step.head').forEach(el => el.classList.remove('head'));
-    playBtn.textContent = '▶ Play';
-    playBtn.classList.remove('stop');
-    statusEl.textContent = statusText();
-  }
+  if(playing) stopTransport();
+  else startTransport();
 });
 
 bpmInput.addEventListener('input', () => {
@@ -511,7 +834,50 @@ bpmInput.addEventListener('input', () => {
   bpmVal.textContent = bpm;
 });
 
+modeBtn.addEventListener('click', () => {
+  patternMode = patternMode === 'load' ? 'save' : 'load';
+  modeBtn.textContent = patternMode === 'save' ? 'Save' : 'Load';
+  modeBtn.classList.toggle('on', patternMode === 'save');
+  statusEl.textContent = patternMode === 'save' ? 'Save-Modus: Slot zum Speichern klicken' : 'Load-Modus: Slot zum Laden klicken';
+});
+
+songBtn.addEventListener('click', () => {
+  songMode = !songMode;
+  songBtn.textContent = songMode ? 'On' : 'Off';
+  songBtn.classList.toggle('on', songMode);
+  if(songMode && playing){
+    stopTransport();
+    startTransport();
+  } else {
+    highlightSongCell();
+    statusEl.textContent = statusText();
+  }
+});
+
+document.getElementById('fxDelay').addEventListener('input', e => {
+  fx.delay = parseInt(e.target.value, 10);
+  if(delayWet) delayWet.gain.value = fx.delay / 100 * 0.6;
+});
+
+document.getElementById('fxReverb').addEventListener('input', e => {
+  fx.reverb = parseInt(e.target.value, 10);
+  if(reverbWet) reverbWet.gain.value = fx.reverb / 100 * 0.8;
+});
+
+document.querySelectorAll('.rollTrack').forEach(b => {
+  b.addEventListener('click', () => {
+    rollTrackId = b.dataset.track;
+    updateRollButtons();
+    renderRoll();
+  });
+});
+
 buildUI();
+buildSlots();
+buildSongCells();
+updateRollButtons();
+loadStored();
+renderRoll();
 </script>
 </body>
 </html>
