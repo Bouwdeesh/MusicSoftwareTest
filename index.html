@@ -47,7 +47,7 @@
     max-width:860px;
   }
   .transport { flex-direction:column; }
-  button {
+  button, select {
     font:inherit;
     text-transform:uppercase;
     letter-spacing:1px;
@@ -59,6 +59,7 @@
     box-shadow:inset 2px 2px 0 rgba(255,255,255,.15), inset -2px -2px 0 rgba(0,0,0,.45);
   }
   button:active { transform:translate(1px,1px); }
+  select.inst { font-size:10px; padding:4px; max-width:110px; }
   #playBtn { font-size:18px; padding:10px 22px; background:#1d7a3c; }
   #playBtn.stop { background:#a33; }
   .bpm { display:flex; align-items:center; gap:8px; font-size:12px; }
@@ -78,7 +79,7 @@
     box-shadow:0 0 0 4px #3a3a55, inset 2px 2px 0 rgba(255,255,255,.06), inset -2px -2px 0 rgba(0,0,0,.5);
     padding:12px;
   }
-  .track-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .track-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
   .track-name { color:var(--c); font-size:16px; text-shadow:2px 2px 0 #000; margin-right:auto; }
   .rec.on { background:#ff2d2d; color:#000; animation:blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity:.35; } }
@@ -106,7 +107,7 @@
 </head>
 <body>
 <h1>Pixel Beat Box</h1>
-<div class="subtitle">5 Tracks • Tile-Sequencer • Piano Roll • Loop &amp; Record</div>
+<div class="subtitle">5 Tracks • Instruments • Polyphonie • Piano Roll • Loop &amp; Record</div>
 <div class="transport">
   <button id="playBtn">▶ Play</button>
   <label class="bpm">BPM <input id="bpm" type="range" min="60" max="180" value="120"><span id="bpmVal">120</span></label>
@@ -133,15 +134,13 @@
 <div class="panel" id="rollPanel">
   <div class="row">
     <span class="label">Piano Roll</span>
-    <button class="mini rollTrack" data-track="lead">Lead</button>
-    <button class="mini rollTrack" data-track="bass">Bass</button>
-    <button class="mini rollTrack" data-track="bell">Bell</button>
+    <span class="row" id="rollTracks" style="width:auto"></span>
   </div>
   <div id="rollGrid"></div>
 </div>
 <footer>
-  Step-Kacheln = Notes togglen • Pads wählen Note &amp; spielen live • Piano Roll: Raster für Lead/Bass/Bell<br>
-  REC an + im Loop Pads spielen = Aufnahme • Pattern: Load/Save umschalten, dann Slot klicken • Song verkettet Slots<br>
+  Instrument pro Spur über das Dropdown wählen • Polyphonie: mehrere Notes pro Step (Akkorde &amp; Drum-Layer)<br>
+  Step-Kacheln/Pads/Piano Roll = Notes togglen • REC im Loop = Aufnahme • Pattern P1–P8: Load/Save • Song verkettet Slots<br>
   Alles wird lokal im Browser gespeichert (localStorage)
 </footer>
 <script>
@@ -151,25 +150,52 @@ const ROLL_ROWS = 24;
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const BLACK_KEYS = [1,3,6,8,10];
 
+function midiToFreq(m){ return 440 * Math.pow(2, (m - 69) / 12); }
+function midiName(m){ return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
+function isBlackKey(m){ return BLACK_KEYS.includes(m % 12); }
+function pitchedPads(notes){ return notes.map(m => ({ label:midiName(m), midi:m })); }
+
+const INSTRUMENTS = {
+  lead: { label:'Lead', family:'pitched', voice:'lead', pads:pitchedPads([57,60,64,67]) },
+  saw: { label:'Saw', family:'pitched', voice:'saw', pads:pitchedPads([45,48,52,55]) },
+  pluck: { label:'Pluck', family:'pitched', voice:'pluck', pads:pitchedPads([69,72,76,79]) },
+  bass: { label:'Bass', family:'pitched', voice:'bass', pads:pitchedPads([33,36,38,40]) },
+  sub: { label:'Sub', family:'pitched', voice:'sub', pads:pitchedPads([33,36,40,43]) },
+  bell: { label:'Bell', family:'pitched', voice:'bell', pads:pitchedPads([81,84,88,93]) },
+  keys: { label:'Keys', family:'pitched', voice:'keys', pads:pitchedPads([60,64,67,72]) },
+  pad: { label:'Pad', family:'chord', voice:'pad', pads:[
+    {label:'Am',freqs:[220,261.63,329.63]},
+    {label:'F',freqs:[174.61,220,261.63]},
+    {label:'C',freqs:[261.63,329.63,392]},
+    {label:'G',freqs:[196,246.94,293.66]}
+  ]},
+  drum: { label:'Drum', family:'drum', voice:'drum', pads:[
+    {label:'Kick',drum:'kick'},{label:'Snare',drum:'snare'},{label:'Clap',drum:'clap'},{label:'Hat',drum:'hat'}
+  ]}
+};
+
+function configureTrack(tr, instId){
+  const inst = INSTRUMENTS[instId];
+  tr.instrument = instId;
+  tr.name = inst.label;
+  tr.family = inst.family;
+  tr.pads = inst.pads.map(p => ({ ...p }));
+  tr.selected = 0;
+}
+
 const TRACK_DEFS = [
-  { id:'lead', name:'Lead', color:'#ff5d5d', kind:'lead',
-    pads:[{label:'A3',midi:57},{label:'C4',midi:60},{label:'E4',midi:64},{label:'G4',midi:67}] },
-  { id:'bass', name:'Bass', color:'#ff9f1c', kind:'bass',
-    pads:[{label:'A1',midi:33},{label:'C2',midi:36},{label:'D2',midi:38},{label:'E2',midi:40}] },
-  { id:'bell', name:'Bell', color:'#5dd9ff', kind:'bell',
-    pads:[{label:'A5',midi:81},{label:'C6',midi:84},{label:'E6',midi:88},{label:'A6',midi:93}] },
-  { id:'pad', name:'Pad', color:'#b28dff', kind:'pad',
-    pads:[
-      {label:'Am',freqs:[220,261.63,329.63]},
-      {label:'F',freqs:[174.61,220,261.63]},
-      {label:'C',freqs:[261.63,329.63,392]},
-      {label:'G',freqs:[196,246.94,293.66]}
-    ] },
-  { id:'drum', name:'Drum', color:'#5dff8f', kind:'drum',
-    pads:[{label:'Kick',drum:'kick'},{label:'Snare',drum:'snare'},{label:'Clap',drum:'clap'},{label:'Hat',drum:'hat'}] }
+  { id:'lead', instrument:'lead', color:'#ff5d5d' },
+  { id:'bass', instrument:'bass', color:'#ff9f1c' },
+  { id:'bell', instrument:'bell', color:'#5dd9ff' },
+  { id:'pad', instrument:'pad', color:'#b28dff' },
+  { id:'drum', instrument:'drum', color:'#5dff8f' }
 ];
 
-const tracks = TRACK_DEFS.map(def => ({ ...def, steps:Array(STEPS).fill(null), selected:0, rec:false, mute:false }));
+const tracks = TRACK_DEFS.map(def => {
+  const tr = { id:def.id, color:def.color, steps:Array.from({ length:STEPS }, () => []), selected:0, rec:false, mute:false };
+  configureTrack(tr, def.instrument);
+  return tr;
+});
 
 let ctx = null, master = null, delayIn = null, delayWet = null, reverbIn = null, reverbWet = null, noiseBuf = null;
 let playing = false, bpm = 120, step = 0, nextTime = 0, timer = null, raf = null, playToken = 0;
@@ -194,11 +220,8 @@ const songBtn = document.getElementById('songBtn');
 const rollPanel = document.getElementById('rollPanel');
 const rollGrid = document.getElementById('rollGrid');
 
-function midiToFreq(m){ return 440 * Math.pow(2, (m - 69) / 12); }
-function midiName(m){ return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
-function isBlackKey(m){ return BLACK_KEYS.includes(m % 12); }
-function isMelodic(tr){ return tr.kind === 'lead' || tr.kind === 'bass' || tr.kind === 'bell'; }
-function padStepValue(tr, pi){ return isMelodic(tr) ? tr.pads[pi].midi : pi; }
+function isPitched(tr){ return tr.family === 'pitched'; }
+function padStepValue(tr, pi){ return isPitched(tr) ? tr.pads[pi].midi : pi; }
 
 function audioSupported(){
   return !!(window.AudioContext || window.webkitAudioContext);
@@ -282,6 +305,44 @@ function playLead(freq, t){
   osc.stop(t + 0.3);
 }
 
+function playSaw(freq, t){
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.value = freq;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(2400, t);
+  filter.frequency.exponentialRampToValueAtTime(400, t + 0.25);
+  const g = ctx.createGain();
+  env(g, t, 0.16, 0.005, 0.25);
+  osc.connect(filter);
+  filter.connect(g);
+  g.connect(master);
+  g.connect(delayIn);
+  g.connect(reverbIn);
+  osc.start(t);
+  osc.stop(t + 0.35);
+}
+
+function playPluck(freq, t){
+  const osc = ctx.createOscillator();
+  osc.type = 'triangle';
+  osc.frequency.value = freq;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(3000, t);
+  filter.frequency.exponentialRampToValueAtTime(600, t + 0.12);
+  const g = ctx.createGain();
+  env(g, t, 0.25, 0.002, 0.12);
+  osc.connect(filter);
+  filter.connect(g);
+  g.connect(master);
+  g.connect(delayIn);
+  g.connect(reverbIn);
+  osc.start(t);
+  osc.stop(t + 0.2);
+}
+
 function playBass(freq, t){
   const osc = ctx.createOscillator();
   osc.type = 'sawtooth';
@@ -298,6 +359,18 @@ function playBass(freq, t){
   osc.stop(t + 0.35);
 }
 
+function playSub(freq, t){
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  const g = ctx.createGain();
+  env(g, t, 0.5, 0.01, 0.3);
+  osc.connect(g);
+  g.connect(master);
+  osc.start(t);
+  osc.stop(t + 0.4);
+}
+
 function playBell(freq, t){
   [[1, 0.16, 1.1], [2.01, 0.05, 0.5], [2.76, 0.03, 0.35]].forEach(([mult, vol, decay]) => {
     const osc = ctx.createOscillator();
@@ -308,6 +381,21 @@ function playBell(freq, t){
     osc.connect(g);
     g.connect(master);
     g.connect(delayIn);
+    g.connect(reverbIn);
+    osc.start(t);
+    osc.stop(t + decay + 0.1);
+  });
+}
+
+function playKeys(freq, t){
+  [[1, 0.2, 0.5], [2, 0.06, 0.25]].forEach(([mult, vol, decay]) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq * mult;
+    const g = ctx.createGain();
+    env(g, t, vol, 0.005, decay);
+    osc.connect(g);
+    g.connect(master);
     g.connect(reverbIn);
     osc.start(t);
     osc.stop(t + decay + 0.1);
@@ -396,12 +484,26 @@ function playDrum(kind, t){
   }
 }
 
-function trigger(track, data, t){
-  if(track.kind === 'lead') playLead(midiToFreq(data), t);
-  else if(track.kind === 'bass') playBass(midiToFreq(data), t);
-  else if(track.kind === 'bell') playBell(midiToFreq(data), t);
-  else if(track.kind === 'pad') playPad(track.pads[data].freqs, t);
-  else playDrum(track.pads[data].drum, t);
+function triggerValue(tr, v, t){
+  const inst = INSTRUMENTS[tr.instrument];
+  if(inst.family === 'pitched'){
+    const freq = midiToFreq(v);
+    if(inst.voice === 'lead') playLead(freq, t);
+    else if(inst.voice === 'saw') playSaw(freq, t);
+    else if(inst.voice === 'pluck') playPluck(freq, t);
+    else if(inst.voice === 'bass') playBass(freq, t);
+    else if(inst.voice === 'sub') playSub(freq, t);
+    else if(inst.voice === 'bell') playBell(freq, t);
+    else playKeys(freq, t);
+  } else if(inst.family === 'chord'){
+    playPad(tr.pads[v].freqs, t);
+  } else {
+    playDrum(tr.pads[v].drum, t);
+  }
+}
+
+function trigger(tr, values, t){
+  values.forEach(v => triggerValue(tr, v, t));
 }
 
 function secondsPerStep(){ return 60 / bpm / 4; }
@@ -410,7 +512,7 @@ function scheduleStep(s, t){
   for(const tr of tracks){
     if(tr.mute) continue;
     const p = tr.steps[s];
-    if(p !== null) trigger(tr, p, t);
+    if(p.length) trigger(tr, p, t);
   }
 }
 
@@ -528,27 +630,39 @@ function stopTransport(){
 
 function serialize(){
   return {
-    steps: tracks.map(t => t.steps.slice()),
-    selected: tracks.map(t => t.selected)
+    steps: tracks.map(t => t.steps.map(arr => arr.slice())),
+    selected: tracks.map(t => t.selected),
+    instruments: tracks.map(t => t.instrument)
   };
+}
+
+function normalizeStepValue(tr, v){
+  if(v === null || v === undefined) return [];
+  const arr = Array.isArray(v) ? v : [v];
+  const max = isPitched(tr) ? 127 : tr.pads.length - 1;
+  return arr.filter(x => Number.isInteger(x) && x >= 0 && x <= max);
 }
 
 function applyData(data){
   if(!data || !Array.isArray(data.steps)) return;
+  if(Array.isArray(data.instruments)){
+    data.instruments.forEach((id, i) => {
+      if(i < tracks.length && typeof id === 'string' && INSTRUMENTS[id]) configureTrack(tracks[i], id);
+    });
+  }
   tracks.forEach((t, i) => {
     const s = data.steps[i];
-    if(Array.isArray(s) && s.length === STEPS){
-      const max = isMelodic(t) ? 127 : t.pads.length - 1;
-      t.steps = s.map(v => Number.isInteger(v) && v >= 0 && v <= max ? v : null);
-    }
+    if(Array.isArray(s) && s.length === STEPS) t.steps = s.map(v => normalizeStepValue(t, v));
     const sel = Array.isArray(data.selected) ? data.selected[i] : null;
     if(Number.isInteger(sel) && sel >= 0 && sel < t.pads.length) t.selected = sel;
   });
   tracks.forEach((t, ti) => {
+    if(t.nameEl) t.nameEl.textContent = t.name;
+    if(t.instEl) t.instEl.value = t.instrument;
     renderPads(t, ti);
     renderSteps(t, ti);
   });
-  updateRoll();
+  buildRollButtons();
 }
 
 function persistAuto(){
@@ -650,9 +764,10 @@ function rollLow(tr){
 
 function renderRoll(){
   const tr = tracks.find(t => t.id === rollTrackId);
-  const low = rollLow(tr);
-  rollPanel.style.setProperty('--rc', tr.color);
   rollGrid.innerHTML = '';
+  if(!tr || !isPitched(tr)) return;
+  const low = rollLow(tr);
+  rollPanel.style.setProperty('--rc', tr.color || '#5dd9ff');
   for(let row = ROLL_ROWS - 1; row >= 0; row--){
     const midi = low + row;
     const rowEl = document.createElement('div');
@@ -668,12 +783,15 @@ function renderRoll(){
       cell.dataset.midi = midi;
       cell.title = midiName(midi) + ' • Step ' + (s + 1);
       cell.setAttribute('aria-label', midiName(midi) + ' Step ' + (s + 1));
-      if(tr.steps[s] === midi) cell.classList.add('on');
+      if(tr.steps[s].includes(midi)) cell.classList.add('on');
       cell.addEventListener('click', () => {
-        tr.steps[s] = tr.steps[s] === midi ? null : midi;
-        if(tr.steps[s] !== null && audioSupported()){
+        const arr = tr.steps[s];
+        const idx = arr.indexOf(midi);
+        if(idx >= 0) arr.splice(idx, 1);
+        else arr.push(midi);
+        if(idx < 0 && audioSupported()){
           ensureAudio().catch(() => {});
-          trigger(tr, midi, ctx.currentTime);
+          triggerValue(tr, midi, ctx.currentTime);
         }
         renderSteps(tr, tracks.indexOf(tr));
         persistAuto();
@@ -687,15 +805,37 @@ function renderRoll(){
 
 function updateRoll(){
   const tr = tracks.find(t => t.id === rollTrackId);
+  if(!tr || !isPitched(tr)) return;
   rollGrid.querySelectorAll('.roll-cell').forEach(cell => {
     const midi = Number(cell.dataset.midi);
     const s = Number(cell.dataset.step);
-    cell.classList.toggle('on', tr.steps[s] === midi);
+    cell.classList.toggle('on', tr.steps[s].includes(midi));
   });
 }
 
+function buildRollButtons(){
+  const wrap = document.getElementById('rollTracks');
+  wrap.innerHTML = '';
+  const pitched = tracks.filter(t => isPitched(t));
+  pitched.forEach(tr => {
+    const b = document.createElement('button');
+    b.className = 'mini rollTrack';
+    b.dataset.track = tr.id;
+    b.textContent = tr.name;
+    b.addEventListener('click', () => {
+      rollTrackId = tr.id;
+      updateRollButtons();
+      renderRoll();
+    });
+    wrap.appendChild(b);
+  });
+  if(!pitched.some(t => t.id === rollTrackId)) rollTrackId = pitched.length ? pitched[0].id : null;
+  updateRollButtons();
+  renderRoll();
+}
+
 function updateRollButtons(){
-  document.querySelectorAll('.rollTrack').forEach(b => {
+  [...document.getElementById('rollTracks').children].forEach(b => {
     b.classList.toggle('on', b.dataset.track === rollTrackId);
   });
 }
@@ -703,6 +843,7 @@ function updateRollButtons(){
 function renderPads(tr, ti){
   const row = tracksEl.children[ti].querySelector('.pads');
   [...row.children].forEach((b, pi) => {
+    b.textContent = tr.pads[pi].label;
     b.classList.toggle('sel', pi === tr.selected);
     b.setAttribute('aria-pressed', String(pi === tr.selected));
   });
@@ -711,10 +852,16 @@ function renderPads(tr, ti){
 function renderSteps(tr, ti){
   const row = tracksEl.children[ti].querySelector('.steps');
   [...row.children].forEach((b, s) => {
-    const on = tr.steps[s] !== null;
+    const notes = tr.steps[s];
+    const on = notes.length > 0;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
-    b.textContent = on ? (isMelodic(tr) ? midiName(tr.steps[s]) : tr.pads[tr.steps[s]].label) : '';
+    if(!on){
+      b.textContent = '';
+    } else {
+      const first = isPitched(tr) ? midiName(notes[0]) : tr.pads[notes[0]].label;
+      b.textContent = first + (notes.length > 1 ? '+' + (notes.length - 1) : '');
+    }
   });
 }
 
@@ -722,14 +869,38 @@ function buildUI(){
   tracks.forEach((tr, ti) => {
     const section = document.createElement('section');
     section.className = 'track';
-    section.style.setProperty('--c', tr.color);
+    section.style.setProperty('--c', tr.color || '#5dd9ff');
 
     const head = document.createElement('div');
     head.className = 'track-head';
     const name = document.createElement('span');
     name.className = 'track-name';
     name.textContent = tr.name;
+    tr.nameEl = name;
     head.appendChild(name);
+
+    const sel = document.createElement('select');
+    sel.className = 'inst';
+    Object.entries(INSTRUMENTS).forEach(([id, inst]) => {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = inst.label;
+      sel.appendChild(opt);
+    });
+    sel.value = tr.instrument;
+    tr.instEl = sel;
+    sel.addEventListener('change', () => {
+      const oldFamily = tr.family;
+      configureTrack(tr, sel.value);
+      if(oldFamily !== tr.family) tr.steps = Array.from({ length:STEPS }, () => []);
+      tr.nameEl.textContent = tr.name;
+      renderPads(tr, ti);
+      renderSteps(tr, ti);
+      buildRollButtons();
+      persistAuto();
+      statusEl.textContent = tr.name + (oldFamily !== tr.family ? ' • Steps zurückgesetzt' : '');
+    });
+    head.appendChild(sel);
 
     const recBtn = document.createElement('button');
     recBtn.className = 'mini rec';
@@ -758,7 +929,7 @@ function buildUI(){
     clrBtn.className = 'mini';
     clrBtn.textContent = 'Clr';
     clrBtn.addEventListener('click', () => {
-      tr.steps.fill(null);
+      tr.steps = Array.from({ length:STEPS }, () => []);
       renderSteps(tr, ti);
       persistAuto();
       updateRoll();
@@ -782,9 +953,11 @@ function buildUI(){
         ensureAudio().catch(err => { statusEl.textContent = err.message; });
         tr.selected = pi;
         renderPads(tr, ti);
-        trigger(tr, padStepValue(tr, pi), ctx.currentTime);
+        const val = padStepValue(tr, pi);
+        triggerValue(tr, val, ctx.currentTime);
         if(playing && tr.rec){
-          tr.steps[uiStep] = padStepValue(tr, pi);
+          const arr = tr.steps[uiStep];
+          if(!arr.includes(val)) arr.push(val);
           renderSteps(tr, ti);
           persistAuto();
           updateRoll();
@@ -802,10 +975,14 @@ function buildUI(){
       b.setAttribute('aria-label', tr.name + ' Step ' + (s + 1));
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => {
-        tr.steps[s] = tr.steps[s] === null ? padStepValue(tr, tr.selected) : null;
-        if(tr.steps[s] !== null && audioSupported()){
+        const val = padStepValue(tr, tr.selected);
+        const arr = tr.steps[s];
+        const idx = arr.indexOf(val);
+        if(idx >= 0) arr.splice(idx, 1);
+        else arr.push(val);
+        if(idx < 0 && audioSupported()){
           ensureAudio().catch(() => {});
-          trigger(tr, tr.steps[s], ctx.currentTime);
+          triggerValue(tr, val, ctx.currentTime);
         }
         renderSteps(tr, ti);
         persistAuto();
@@ -832,6 +1009,7 @@ function loadStored(){
   } catch(e) {}
   renderSlots();
   renderSongCells();
+  buildRollButtons();
 }
 
 playBtn.addEventListener('click', async () => {
@@ -879,20 +1057,10 @@ document.getElementById('fxReverb').addEventListener('input', e => {
   if(reverbWet) reverbWet.gain.value = fx.reverb / 100 * 0.8;
 });
 
-document.querySelectorAll('.rollTrack').forEach(b => {
-  b.addEventListener('click', () => {
-    rollTrackId = b.dataset.track;
-    updateRollButtons();
-    renderRoll();
-  });
-});
-
 buildUI();
 buildSlots();
 buildSongCells();
-updateRollButtons();
 loadStored();
-renderRoll();
 </script>
 </body>
 </html>
