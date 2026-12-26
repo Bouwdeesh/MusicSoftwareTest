@@ -103,6 +103,7 @@
   .roll-cell { flex:1; max-width:44px; height:14px; padding:0; border-width:2px; background:#26263c; }
   .roll-cell.black { background:#181826; }
   .roll-cell.on { background:var(--rc,#5dd9ff); }
+  .roll-cell.tail { background:var(--rc,#5dd9ff); opacity:.4; }
   .roll-cell.head { outline:2px solid #ffd319; }
   footer { margin-top:8px; font-size:10px; color:#8a8aa3; text-align:center; line-height:1.8; max-width:720px; }
 </style>
@@ -141,11 +142,15 @@
     <span class="label">Spur</span>
     <span class="row" id="rollTracks" style="width:auto"></span>
   </div>
+  <div class="row">
+    <span class="label">Länge</span>
+    <span class="row" id="rollLens" style="width:auto"></span>
+  </div>
   <div id="rollGrid"></div>
 </div>
 <footer>
   Leertaste = Play/Stop • Pads per Maus, Touch oder Tastatur (Enter) • Instrument pro Spur über Dropdown<br>
-  Polyphonie: mehrere Notes pro Step • Piano Roll: Raster für pitchte Spuren • REC im Loop = Aufnahme<br>
+  Polyphonie: mehrere Notes pro Step • Piano Roll: Länge 1/2/4/8 Steps wählen, Klick auf Note ändert Länge (gleiche Länge = löschen)<br>
   Pattern P1–P8: Load/Save • Song verkettet Slots • Solo isoliert Spuren • Alles lokal gespeichert
 </footer>
 <script>
@@ -220,6 +225,8 @@ let currentSlot = null;
 let patternMode = 'load';
 let songMode = false, songPos = 0, songJustStarted = false, songEnding = false;
 let rollTrackId = 'lead';
+let rollLen = 1;
+const ROLL_LENS = [1,2,4,8];
 
 const tracksEl = document.getElementById('tracks');
 const statusEl = document.getElementById('status');
@@ -298,7 +305,7 @@ function noiseSource(t, dur){
   return src;
 }
 
-function playLead(freq, t){
+function playLead(freq, t, dur = 0.25){
   const osc = ctx.createOscillator();
   osc.type = 'square';
   osc.frequency.value = freq;
@@ -306,55 +313,55 @@ function playLead(freq, t){
   filter.type = 'lowpass';
   filter.frequency.value = 1800;
   const g = ctx.createGain();
-  env(g, t, 0.22, 0.005, 0.18);
+  env(g, t, 0.22, 0.005, dur);
   osc.connect(filter);
   filter.connect(g);
   g.connect(master);
   g.connect(delayIn);
   g.connect(reverbIn);
   osc.start(t);
-  osc.stop(t + 0.3);
+  osc.stop(t + dur + 0.1);
 }
 
-function playSaw(freq, t){
+function playSaw(freq, t, dur = 0.25){
   const osc = ctx.createOscillator();
   osc.type = 'sawtooth';
   osc.frequency.value = freq;
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
   filter.frequency.setValueAtTime(2400, t);
-  filter.frequency.exponentialRampToValueAtTime(400, t + 0.25);
+  filter.frequency.exponentialRampToValueAtTime(400, t + dur);
   const g = ctx.createGain();
-  env(g, t, 0.16, 0.005, 0.25);
+  env(g, t, 0.16, 0.005, dur);
   osc.connect(filter);
   filter.connect(g);
   g.connect(master);
   g.connect(delayIn);
   g.connect(reverbIn);
   osc.start(t);
-  osc.stop(t + 0.35);
+  osc.stop(t + dur + 0.1);
 }
 
-function playPluck(freq, t){
+function playPluck(freq, t, dur = 0.2){
   const osc = ctx.createOscillator();
   osc.type = 'triangle';
   osc.frequency.value = freq;
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
   filter.frequency.setValueAtTime(3000, t);
-  filter.frequency.exponentialRampToValueAtTime(600, t + 0.12);
+  filter.frequency.exponentialRampToValueAtTime(600, t + dur);
   const g = ctx.createGain();
-  env(g, t, 0.25, 0.002, 0.12);
+  env(g, t, 0.25, 0.002, dur);
   osc.connect(filter);
   filter.connect(g);
   g.connect(master);
   g.connect(delayIn);
   g.connect(reverbIn);
   osc.start(t);
-  osc.stop(t + 0.2);
+  osc.stop(t + dur + 0.1);
 }
 
-function playBass(freq, t){
+function playBass(freq, t, dur = 0.25){
   const osc = ctx.createOscillator();
   osc.type = 'sawtooth';
   osc.frequency.value = freq;
@@ -362,32 +369,33 @@ function playBass(freq, t){
   filter.type = 'lowpass';
   filter.frequency.value = 420;
   const g = ctx.createGain();
-  env(g, t, 0.32, 0.008, 0.22);
+  env(g, t, 0.32, 0.008, dur);
   osc.connect(filter);
   filter.connect(g);
   g.connect(master);
   osc.start(t);
-  osc.stop(t + 0.35);
+  osc.stop(t + dur + 0.1);
 }
 
-function playSub(freq, t){
+function playSub(freq, t, dur = 0.3){
   const osc = ctx.createOscillator();
   osc.type = 'sine';
   osc.frequency.value = freq;
   const g = ctx.createGain();
-  env(g, t, 0.5, 0.01, 0.3);
+  env(g, t, 0.5, 0.01, dur);
   osc.connect(g);
   g.connect(master);
   osc.start(t);
-  osc.stop(t + 0.4);
+  osc.stop(t + dur + 0.1);
 }
 
-function playBell(freq, t){
-  [[1, 0.16, 1.1], [2.01, 0.05, 0.5], [2.76, 0.03, 0.35]].forEach(([mult, vol, decay]) => {
+function playBell(freq, t, dur = 1.1){
+  [[1, 0.16, 1], [2.01, 0.05, 0.45], [2.76, 0.03, 0.32]].forEach(([mult, vol, ratio]) => {
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.value = freq * mult;
     const g = ctx.createGain();
+    const decay = dur * ratio;
     env(g, t, vol, 0.004, decay);
     osc.connect(g);
     g.connect(master);
@@ -398,12 +406,13 @@ function playBell(freq, t){
   });
 }
 
-function playKeys(freq, t){
-  [[1, 0.2, 0.5], [2, 0.06, 0.25]].forEach(([mult, vol, decay]) => {
+function playKeys(freq, t, dur = 0.5){
+  [[1, 0.2, 1], [2, 0.06, 0.5]].forEach(([mult, vol, ratio]) => {
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.value = freq * mult;
     const g = ctx.createGain();
+    const decay = dur * ratio;
     env(g, t, vol, 0.005, decay);
     osc.connect(g);
     g.connect(master);
@@ -495,17 +504,17 @@ function playDrum(kind, t){
   }
 }
 
-function triggerValue(tr, v, t){
+function triggerValue(tr, v, t, dur){
   const inst = INSTRUMENTS[tr.instrument];
   if(inst.family === 'pitched'){
     const freq = midiToFreq(v);
-    if(inst.voice === 'lead') playLead(freq, t);
-    else if(inst.voice === 'saw') playSaw(freq, t);
-    else if(inst.voice === 'pluck') playPluck(freq, t);
-    else if(inst.voice === 'bass') playBass(freq, t);
-    else if(inst.voice === 'sub') playSub(freq, t);
-    else if(inst.voice === 'bell') playBell(freq, t);
-    else playKeys(freq, t);
+    if(inst.voice === 'lead') playLead(freq, t, dur);
+    else if(inst.voice === 'saw') playSaw(freq, t, dur);
+    else if(inst.voice === 'pluck') playPluck(freq, t, dur);
+    else if(inst.voice === 'bass') playBass(freq, t, dur);
+    else if(inst.voice === 'sub') playSub(freq, t, dur);
+    else if(inst.voice === 'bell') playBell(freq, t, dur);
+    else playKeys(freq, t, dur);
   } else if(inst.family === 'chord'){
     playPad(tr.pads[v].freqs, t);
   } else {
@@ -513,8 +522,12 @@ function triggerValue(tr, v, t){
   }
 }
 
-function trigger(tr, values, t){
-  values.forEach(v => triggerValue(tr, v, t));
+function trigger(tr, notes, t){
+  const spb = secondsPerStep();
+  notes.forEach(n => {
+    if(isPitched(tr)) triggerValue(tr, n.v, t, n.l * spb);
+    else triggerValue(tr, n.v, t);
+  });
 }
 
 function secondsPerStep(){ return 60 / bpm / 4; }
@@ -643,17 +656,26 @@ function stopTransport(){
 
 function serialize(){
   return {
-    steps: tracks.map(t => t.steps.map(arr => arr.slice())),
+    steps: tracks.map(t => t.steps.map(arr => arr.map(n => ({ v:n.v, l:n.l })))),
     selected: tracks.map(t => t.selected),
     instruments: tracks.map(t => t.instrument)
   };
 }
 
+function normalizeNote(tr, x){
+  if(x === null || x === undefined) return null;
+  if(typeof x === 'number') x = { v:x, l:1 };
+  if(typeof x !== 'object' || Array.isArray(x)) return null;
+  const max = isPitched(tr) ? 127 : tr.pads.length - 1;
+  if(!Number.isInteger(x.v) || x.v < 0 || x.v > max) return null;
+  const l = Number.isInteger(x.l) && x.l >= 1 ? Math.min(x.l, STEPS) : 1;
+  return { v:x.v, l };
+}
+
 function normalizeStepValue(tr, v){
   if(v === null || v === undefined) return [];
   const arr = Array.isArray(v) ? v : [v];
-  const max = isPitched(tr) ? 127 : tr.pads.length - 1;
-  return arr.filter(x => Number.isInteger(x) && x >= 0 && x <= max);
+  return arr.map(x => normalizeNote(tr, x)).filter(Boolean);
 }
 
 function applyData(data){
@@ -798,15 +820,24 @@ function renderRoll(){
       cell.dataset.midi = midi;
       cell.title = midiName(midi) + ' • Step ' + (s + 1);
       cell.setAttribute('aria-label', midiName(midi) + ' Step ' + (s + 1));
-      if(tr.steps[s].includes(midi)) cell.classList.add('on');
       cell.addEventListener('click', () => {
-        const arr = tr.steps[s];
-        const idx = arr.indexOf(midi);
-        if(idx >= 0) arr.splice(idx, 1);
-        else arr.push(midi);
-        if(idx < 0 && audioSupported()){
-          ensureAudio().catch(() => {});
-          triggerValue(tr, midi, ctx.currentTime);
+        const found = noteAt(tr, s, midi);
+        if(found){
+          if(found.note.l === rollLen){
+            tr.steps[found.step] = tr.steps[found.step].filter(n => n !== found.note);
+            statusEl.textContent = 'Note entfernt';
+          } else {
+            found.note.l = Math.min(rollLen, STEPS - found.step);
+            statusEl.textContent = 'Note auf ' + found.note.l + ' Steps geändert';
+          }
+        } else {
+          const l = Math.min(rollLen, STEPS - s);
+          tr.steps[s].push({ v:midi, l });
+          if(audioSupported()){
+            ensureAudio().catch(() => {});
+            triggerValue(tr, midi, ctx.currentTime);
+          }
+          statusEl.textContent = 'Note ' + midiName(midi) + ' • ' + l + ' Steps';
         }
         renderSteps(tr, tracks.indexOf(tr));
         persistAuto();
@@ -816,6 +847,17 @@ function renderRoll(){
     }
     rollGrid.appendChild(rowEl);
   }
+  updateRoll();
+}
+
+function noteAt(tr, s, midi){
+  for(let k = s; k >= 0; k--){
+    const arr = tr.steps[k];
+    for(const n of arr){
+      if(n.v === midi && k + n.l > s) return { step:k, note:n };
+    }
+  }
+  return null;
 }
 
 function updateRoll(){
@@ -824,7 +866,25 @@ function updateRoll(){
   rollGrid.querySelectorAll('.roll-cell').forEach(cell => {
     const midi = Number(cell.dataset.midi);
     const s = Number(cell.dataset.step);
-    cell.classList.toggle('on', tr.steps[s].includes(midi));
+    const f = noteAt(tr, s, midi);
+    cell.classList.toggle('on', !!f && f.step === s);
+    cell.classList.toggle('tail', !!f && f.step !== s);
+  });
+}
+
+function buildRollLens(){
+  const wrap = document.getElementById('rollLens');
+  ROLL_LENS.forEach(l => {
+    const b = document.createElement('button');
+    b.className = 'mini lenBtn' + (l === rollLen ? ' on' : '');
+    b.textContent = l;
+    b.title = 'Notenlänge: ' + l + ' Steps';
+    b.addEventListener('click', () => {
+      rollLen = l;
+      [...wrap.children].forEach((x, i) => x.classList.toggle('on', ROLL_LENS[i] === rollLen));
+      statusEl.textContent = 'Notenlänge: ' + l + ' Steps';
+    });
+    wrap.appendChild(b);
   });
 }
 
@@ -876,7 +936,7 @@ function renderSteps(tr, ti){
     if(!on){
       b.textContent = '';
     } else {
-      const first = isPitched(tr) ? midiName(notes[0]) : tr.pads[notes[0]].label;
+      const first = isPitched(tr) ? midiName(notes[0].v) : tr.pads[notes[0].v].label;
       b.textContent = first + (notes.length > 1 ? '+' + (notes.length - 1) : '');
     }
   });
@@ -985,7 +1045,7 @@ function buildUI(){
         triggerValue(tr, val, ctx.currentTime);
         if(playing && tr.rec){
           const arr = tr.steps[uiStep];
-          if(!arr.includes(val)) arr.push(val);
+          if(!arr.some(n => n.v === val)) arr.push({ v:val, l:1 });
           renderSteps(tr, ti);
           persistAuto();
           updateRoll();
@@ -1012,9 +1072,9 @@ function buildUI(){
       b.addEventListener('click', () => {
         const val = padStepValue(tr, tr.selected);
         const arr = tr.steps[s];
-        const idx = arr.indexOf(val);
+        const idx = arr.findIndex(n => n.v === val);
         if(idx >= 0) arr.splice(idx, 1);
-        else arr.push(val);
+        else arr.push({ v:val, l:1 });
         if(idx < 0 && audioSupported()){
           ensureAudio().catch(() => {});
           triggerValue(tr, val, ctx.currentTime);
@@ -1036,12 +1096,12 @@ function buildUI(){
 function demoData(){
   const steps = tracks.map(() => Array.from({ length:STEPS }, () => []));
   const set = (ti, s, v) => { steps[ti][s] = v; };
-  set(4, 0, [0,3]); set(4, 2, [3]); set(4, 4, [2,3]); set(4, 6, [3]);
-  set(4, 8, [0,3]); set(4, 10, [3]); set(4, 12, [2,3]); set(4, 14, [3]);
-  set(1, 0, [33]); set(1, 4, [33]); set(1, 8, [36]); set(1, 12, [38]);
-  set(0, 0, [69]); set(0, 6, [67]); set(0, 8, [64]); set(0, 14, [60]);
-  set(2, 4, [81]); set(2, 12, [84]);
-  set(3, 0, [0]); set(3, 8, [1]);
+  set(4, 0, [{v:0,l:1},{v:3,l:1}]); set(4, 2, [{v:3,l:1}]); set(4, 4, [{v:2,l:1},{v:3,l:1}]); set(4, 6, [{v:3,l:1}]);
+  set(4, 8, [{v:0,l:1},{v:3,l:1}]); set(4, 10, [{v:3,l:1}]); set(4, 12, [{v:2,l:1},{v:3,l:1}]); set(4, 14, [{v:3,l:1}]);
+  set(1, 0, [{v:33,l:2}]); set(1, 4, [{v:33,l:2}]); set(1, 8, [{v:36,l:2}]); set(1, 12, [{v:38,l:2}]);
+  set(0, 0, [{v:69,l:2}]); set(0, 6, [{v:67,l:2}]); set(0, 8, [{v:64,l:2}]); set(0, 14, [{v:60,l:2}]);
+  set(2, 4, [{v:81,l:4}]); set(2, 12, [{v:84,l:4}]);
+  set(3, 0, [{v:0,l:1}]); set(3, 8, [{v:1,l:1}]);
   return { steps, selected:[0,0,0,0,0], instruments:['lead','bass','bell','pad','drum'] };
 }
 
@@ -1126,6 +1186,7 @@ document.getElementById('vol').addEventListener('input', e => {
 buildUI();
 buildSlots();
 buildSongCells();
+buildRollLens();
 loadStored();
 </script>
 </body>

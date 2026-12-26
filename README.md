@@ -8,6 +8,7 @@ Browser-Music-Box im Retro-Pixelart-Stil. Komplette App in einer einzigen Datei 
 - **Polyphonie:** Pro Step mehrere Notes — Akkorde im Piano Roll, Drum-Layer wie Kick+Hat auf einem Step; Step-Labels zeigen `+n` weitere Notes
 - **16-Step-Sequencer** mit klickbaren Kacheln — bewusst keine Klavier-Tastatur
 - **Piano Roll** als Kacheln-Raster für alle pitchten Spuren: Zeilen = Tonhöhen (24 Halbtöne), Spalten = Steps, Zellen anklicken zum Setzen/Löschen
+- **Notenlänge einstellbar:** Längen-Buttons 1/2/4/8 Steps; neue Notes übernehmen die gewählte Länge, Klick auf eine existente Note ändert ihre Länge (gleiche Länge = löschen). Längere Notes werden im Raster als abgesetzte Folgezellen sichtbar
 - **4 Sound-Pads pro Spur:** Der zuletzt gewählte Pad bestimmt die Note, die die Steps der Spur spielen; Pads sind per Maus, Touch **und Tastatur (Enter)** spielbar
 - **Bedienung:** Leertaste = Play/Stop, **Solo**-Button pro Spur isoliert Kanäle, **Master-Lautstärke**-Regler, Tooltips an Pattern-/Song-Zellen, Tastatur-Fokus-Ringe
 - **8 Pattern-Slots** zum Speichern/Laden plus Autosave — inkl. Instrument-Belegung, lokal im Browser (localStorage)
