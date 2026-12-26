@@ -19,6 +19,8 @@
     align-items:center;
     padding:24px 12px 48px;
     min-height:100vh;
+    user-select:none;
+    -webkit-user-select:none;
   }
   body::after {
     content:"";
@@ -47,6 +49,7 @@
     text-transform:uppercase;
     letter-spacing:1px;
     cursor:pointer;
+    touch-action:manipulation;
     color:#e8e8f0;
     background:#2c2c44;
     border:3px solid #000;
@@ -133,6 +136,10 @@ const playBtn = document.getElementById('playBtn');
 const bpmInput = document.getElementById('bpm');
 const bpmVal = document.getElementById('bpmVal');
 
+function audioSupported(){
+  return !!(window.AudioContext || window.webkitAudioContext);
+}
+
 function ensureAudio(){
   if(!ctx){
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -157,7 +164,8 @@ function ensureAudio(){
     const data = noiseBuf.getChannelData(0);
     for(let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
-  if(ctx.state === 'suspended') ctx.resume();
+  if(ctx.state === 'suspended') return ctx.resume();
+  return Promise.resolve();
 }
 
 function env(gain, t, peak, attack, decay){
@@ -331,13 +339,19 @@ function scheduler(){
   }
 }
 
+function statusText(){
+  const recNames = tracks.filter(t => t.rec).map(t => t.name);
+  const rec = recNames.length ? ' • REC: ' + recNames.join(', ') : '';
+  return (playing ? 'Playing • Step ' + (uiStep + 1) : 'Stopped') + rec;
+}
+
 function updateHead(){
   document.querySelectorAll('.step.head').forEach(el => el.classList.remove('head'));
   document.querySelectorAll('.steps').forEach(row => {
     const tile = row.children[uiStep];
     if(tile) tile.classList.add('head');
   });
-  statusEl.textContent = 'Playing • Step ' + (uiStep + 1);
+  statusEl.textContent = statusText();
 }
 
 function drawPlayhead(){
@@ -352,7 +366,10 @@ function drawPlayhead(){
 
 function renderPads(tr, ti){
   const row = tracksEl.children[ti].querySelector('.pads');
-  [...row.children].forEach((b, pi) => b.classList.toggle('sel', pi === tr.selected));
+  [...row.children].forEach((b, pi) => {
+    b.classList.toggle('sel', pi === tr.selected);
+    b.setAttribute('aria-pressed', String(pi === tr.selected));
+  });
 }
 
 function renderSteps(tr, ti){
@@ -360,6 +377,7 @@ function renderSteps(tr, ti){
   [...row.children].forEach((b, s) => {
     const on = tr.steps[s] !== null;
     b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
     b.textContent = on ? tr.pads[tr.steps[s]].label : '';
   });
 }
@@ -380,18 +398,23 @@ function buildUI(){
     const recBtn = document.createElement('button');
     recBtn.className = 'mini rec';
     recBtn.textContent = 'Rec';
+    recBtn.setAttribute('aria-pressed', 'false');
     recBtn.addEventListener('click', () => {
       tr.rec = !tr.rec;
       recBtn.classList.toggle('on', tr.rec);
+      recBtn.setAttribute('aria-pressed', String(tr.rec));
+      statusEl.textContent = statusText();
     });
     head.appendChild(recBtn);
 
     const muteBtn = document.createElement('button');
     muteBtn.className = 'mini mute';
     muteBtn.textContent = 'Mute';
+    muteBtn.setAttribute('aria-pressed', 'false');
     muteBtn.addEventListener('click', () => {
       tr.mute = !tr.mute;
       muteBtn.classList.toggle('on', tr.mute);
+      muteBtn.setAttribute('aria-pressed', String(tr.mute));
     });
     head.appendChild(muteBtn);
 
@@ -411,9 +434,14 @@ function buildUI(){
       const b = document.createElement('button');
       b.className = 'pad' + (pi === 0 ? ' sel' : '');
       b.textContent = pad.label;
+      b.setAttribute('aria-pressed', 'false');
       b.addEventListener('pointerdown', e => {
         e.preventDefault();
-        ensureAudio();
+        if(!audioSupported()){
+          statusEl.textContent = 'Web Audio nicht unterstützt';
+          return;
+        }
+        ensureAudio().catch(err => { statusEl.textContent = err.message; });
         tr.selected = pi;
         renderPads(tr, ti);
         trigger(tr, pi, ctx.currentTime);
@@ -431,8 +459,14 @@ function buildUI(){
     for(let s = 0; s < STEPS; s++){
       const b = document.createElement('button');
       b.className = 'step' + (s % 4 === 0 ? ' beat' : '');
+      b.setAttribute('aria-label', tr.name + ' Step ' + (s + 1));
+      b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => {
         tr.steps[s] = tr.steps[s] === null ? tr.selected : null;
+        if(tr.steps[s] !== null && audioSupported()){
+          ensureAudio().catch(() => {});
+          trigger(tr, tr.steps[s], ctx.currentTime);
+        }
         renderSteps(tr, ti);
       });
       steps.appendChild(b);
@@ -445,8 +479,12 @@ function buildUI(){
   });
 }
 
-playBtn.addEventListener('click', () => {
-  ensureAudio();
+playBtn.addEventListener('click', async () => {
+  if(!audioSupported()){
+    statusEl.textContent = 'Web Audio nicht unterstützt';
+    return;
+  }
+  await ensureAudio();
   playing = !playing;
   if(playing){
     step = 0;
@@ -464,7 +502,7 @@ playBtn.addEventListener('click', () => {
     document.querySelectorAll('.step.head').forEach(el => el.classList.remove('head'));
     playBtn.textContent = '▶ Play';
     playBtn.classList.remove('stop');
-    statusEl.textContent = 'Stopped';
+    statusEl.textContent = statusText();
   }
 });
 
