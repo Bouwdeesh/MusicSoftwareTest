@@ -25,7 +25,10 @@
   body::after {
     content:"";
     position:fixed;
-    inset:0;
+    top:0;
+    right:0;
+    bottom:0;
+    left:0;
     background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 2px, transparent 2px 4px);
     pointer-events:none;
     z-index:10;
@@ -1129,13 +1132,13 @@ function buildUI(){
       b.textContent = pad.label;
       b.setAttribute('aria-pressed', 'false');
       const hitPad = () => {
+        tr.selected = pi;
+        renderPads(tr, ti);
         if(!audioSupported()){
           statusEl.textContent = 'Web Audio nicht unterstützt';
           return;
         }
         ensureAudio().catch(err => { statusEl.textContent = err.message; });
-        tr.selected = pi;
-        renderPads(tr, ti);
         const val = padStepValue(tr, pi);
         triggerValue(tr, val, ctx.currentTime);
         if(playing && tr.rec){
@@ -1146,12 +1149,14 @@ function buildUI(){
           updateRoll();
         }
       };
+      let lastPadPointer = 0;
       b.addEventListener('pointerdown', e => {
         e.preventDefault();
+        lastPadPointer = Date.now();
         hitPad();
       });
-      b.addEventListener('click', e => {
-        if(e.detail === 0) hitPad();
+      b.addEventListener('click', () => {
+        if(Date.now() - lastPadPointer > 500) hitPad();
       });
       pads.appendChild(b);
     });
@@ -1253,12 +1258,21 @@ async function toggleTransport(){
     statusEl.textContent = 'Web Audio nicht unterstützt';
     return;
   }
-  await ensureAudio();
+  try {
+    await ensureAudio();
+  } catch(e){
+    statusEl.textContent = 'Audio konnte nicht gestartet werden';
+    return;
+  }
   if(playing) stopTransport();
   else startTransport();
 }
 
 playBtn.addEventListener('click', toggleTransport);
+
+document.addEventListener('pointerdown', () => {
+  if(ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+}, true);
 
 document.addEventListener('keydown', e => {
   if(e.code !== 'Space' || e.repeat) return;
