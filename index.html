@@ -46,7 +46,6 @@
     width:100%;
     max-width:860px;
   }
-  .transport { flex-direction:column; }
   button, select {
     font:inherit;
     text-transform:uppercase;
@@ -59,6 +58,8 @@
     box-shadow:inset 2px 2px 0 rgba(255,255,255,.15), inset -2px -2px 0 rgba(0,0,0,.45);
   }
   button:active { transform:translate(1px,1px); }
+  button:hover, select:hover { background:#3a3a55; }
+  button:focus-visible, select:focus-visible { outline:2px solid #ffd319; outline-offset:2px; }
   select.inst { font-size:10px; padding:4px; max-width:110px; }
   #playBtn { font-size:18px; padding:10px 22px; background:#1d7a3c; }
   #playBtn.stop { background:#a33; }
@@ -67,6 +68,7 @@
   #status { font-size:11px; color:#8a8aa3; width:100%; text-align:center; min-height:14px; }
   .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:4px 0; width:100%; justify-content:center; }
   .row .label { font-size:11px; color:#8a8aa3; min-width:64px; }
+  .panel-title { width:100%; font-size:11px; color:#ffd319; text-align:left; letter-spacing:2px; border-bottom:2px solid #3a3a55; padding-bottom:6px; }
   .mini { font-size:10px; padding:5px 8px; }
   .mini.on { background:var(--c,#ffd319); color:#000; }
   .slot.filled, .song-cell.filled { background:#4a4a6a; }
@@ -111,9 +113,11 @@
 <div class="transport">
   <button id="playBtn">▶ Play</button>
   <label class="bpm">BPM <input id="bpm" type="range" min="60" max="180" value="120"><span id="bpmVal">120</span></label>
+  <label class="bpm">Vol <input id="vol" type="range" min="0" max="100" value="80"></label>
   <div id="status">Stopped</div>
 </div>
 <div class="panel" id="patternPanel">
+  <div class="panel-title">Patterns · Song · FX</div>
   <div class="row">
     <span class="label">Pattern</span>
     <button id="modeBtn" class="mini">Load</button>
@@ -132,16 +136,17 @@
 </div>
 <main id="tracks"></main>
 <div class="panel" id="rollPanel">
+  <div class="panel-title">Piano Roll</div>
   <div class="row">
-    <span class="label">Piano Roll</span>
+    <span class="label">Spur</span>
     <span class="row" id="rollTracks" style="width:auto"></span>
   </div>
   <div id="rollGrid"></div>
 </div>
 <footer>
-  Instrument pro Spur über das Dropdown wählen • Polyphonie: mehrere Notes pro Step (Akkorde &amp; Drum-Layer)<br>
-  Step-Kacheln/Pads/Piano Roll = Notes togglen • REC im Loop = Aufnahme • Pattern P1–P8: Load/Save • Song verkettet Slots<br>
-  Alles wird lokal im Browser gespeichert (localStorage)
+  Leertaste = Play/Stop • Pads per Maus, Touch oder Tastatur (Enter) • Instrument pro Spur über Dropdown<br>
+  Polyphonie: mehrere Notes pro Step • Piano Roll: Raster für pitchte Spuren • REC im Loop = Aufnahme<br>
+  Pattern P1–P8: Load/Save • Song verkettet Slots • Solo isoliert Spuren • Alles lokal gespeichert
 </footer>
 <script>
 const STEPS = 16;
@@ -197,7 +202,7 @@ const TRACK_DEFS = [
 ];
 
 const tracks = TRACK_DEFS.map(def => {
-  const tr = { id:def.id, color:def.color, steps:Array.from({ length:STEPS }, () => []), selected:0, rec:false, mute:false };
+  const tr = { id:def.id, color:def.color, steps:Array.from({ length:STEPS }, () => []), selected:0, rec:false, mute:false, solo:false };
   configureTrack(tr, def.instrument);
   return tr;
 });
@@ -207,6 +212,7 @@ let playing = false, bpm = 120, step = 0, nextTime = 0, timer = null, raf = null
 let uiStep = 0;
 const uiQueue = [];
 const fx = { delay:30, reverb:20 };
+let masterVolume = 80;
 
 let slots = Array(SLOT_COUNT).fill(null);
 let song = Array(SLOT_COUNT).fill(null);
@@ -246,7 +252,7 @@ function ensureAudio(){
   if(!ctx){
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
-    master.gain.value = 0.8;
+    master.gain.value = masterVolume / 100;
     const comp = ctx.createDynamicsCompressor();
     master.connect(comp);
     comp.connect(ctx.destination);
@@ -514,8 +520,10 @@ function trigger(tr, values, t){
 function secondsPerStep(){ return 60 / bpm / 4; }
 
 function scheduleStep(s, t){
+  const anySolo = tracks.some(tr => tr.solo);
   for(const tr of tracks){
     if(tr.mute) continue;
+    if(anySolo && !tr.solo) continue;
     const p = tr.steps[s];
     if(p.length) trigger(tr, p, t);
   }
@@ -714,6 +722,7 @@ function buildSlots(){
     const b = document.createElement('button');
     b.className = 'mini slot';
     b.textContent = 'P' + (i + 1);
+    b.title = 'Slot P' + (i + 1) + ' — Klick lädt oder speichert (Modus oben)';
     b.addEventListener('click', () => {
       if(patternMode === 'save') saveSlot(i);
       else loadSlot(i);
@@ -758,6 +767,7 @@ function buildSongCells(){
   for(let i = 0; i < SLOT_COUNT; i++){
     const b = document.createElement('button');
     b.className = 'mini song-cell';
+    b.title = 'Song-Position ' + (i + 1) + ' — Klick zykled das Pattern';
     b.addEventListener('click', () => cycleSongCell(i));
     wrap.appendChild(b);
   }
@@ -827,6 +837,8 @@ function buildRollButtons(){
     b.className = 'mini rollTrack';
     b.dataset.track = tr.id;
     b.textContent = tr.name;
+    b.title = tr.name + ' im Piano Roll bearbeiten';
+    b.style.setProperty('--c', tr.color);
     b.addEventListener('click', () => {
       rollTrackId = tr.id;
       updateRollButtons();
@@ -931,6 +943,17 @@ function buildUI(){
     });
     head.appendChild(muteBtn);
 
+    const soloBtn = document.createElement('button');
+    soloBtn.className = 'mini solo';
+    soloBtn.textContent = 'Solo';
+    soloBtn.setAttribute('aria-pressed', 'false');
+    soloBtn.addEventListener('click', () => {
+      tr.solo = !tr.solo;
+      soloBtn.classList.toggle('on', tr.solo);
+      soloBtn.setAttribute('aria-pressed', String(tr.solo));
+    });
+    head.appendChild(soloBtn);
+
     const clrBtn = document.createElement('button');
     clrBtn.className = 'mini';
     clrBtn.textContent = 'Clr';
@@ -950,8 +973,7 @@ function buildUI(){
       b.className = 'pad' + (pi === 0 ? ' sel' : '');
       b.textContent = pad.label;
       b.setAttribute('aria-pressed', 'false');
-      b.addEventListener('pointerdown', e => {
-        e.preventDefault();
+      const hitPad = () => {
         if(!audioSupported()){
           statusEl.textContent = 'Web Audio nicht unterstützt';
           return;
@@ -968,6 +990,13 @@ function buildUI(){
           persistAuto();
           updateRoll();
         }
+      };
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        hitPad();
+      });
+      b.addEventListener('click', e => {
+        if(e.detail === 0) hitPad();
       });
       pads.appendChild(b);
     });
@@ -1004,10 +1033,26 @@ function buildUI(){
   });
 }
 
+function demoData(){
+  const steps = tracks.map(() => Array.from({ length:STEPS }, () => []));
+  const set = (ti, s, v) => { steps[ti][s] = v; };
+  set(4, 0, [0,3]); set(4, 2, [3]); set(4, 4, [2,3]); set(4, 6, [3]);
+  set(4, 8, [0,3]); set(4, 10, [3]); set(4, 12, [2,3]); set(4, 14, [3]);
+  set(1, 0, [33]); set(1, 4, [33]); set(1, 8, [36]); set(1, 12, [38]);
+  set(0, 0, [69]); set(0, 6, [67]); set(0, 8, [64]); set(0, 14, [60]);
+  set(2, 4, [81]); set(2, 12, [84]);
+  set(3, 0, [0]); set(3, 8, [1]);
+  return { steps, selected:[0,0,0,0,0], instruments:['lead','bass','bell','pad','drum'] };
+}
+
 function loadStored(){
   try {
     const auto = JSON.parse(localStorage.getItem('pbc-autosave'));
     if(auto) applyData(auto);
+    else {
+      applyData(demoData());
+      persistAuto();
+    }
     const s = JSON.parse(localStorage.getItem('pbc-slots'));
     if(Array.isArray(s) && s.length === SLOT_COUNT) slots = s.map(x => x && Array.isArray(x.steps) ? x : null);
     const g = JSON.parse(localStorage.getItem('pbc-song'));
@@ -1018,7 +1063,7 @@ function loadStored(){
   buildRollButtons();
 }
 
-playBtn.addEventListener('click', async () => {
+async function toggleTransport(){
   if(!audioSupported()){
     statusEl.textContent = 'Web Audio nicht unterstützt';
     return;
@@ -1026,6 +1071,16 @@ playBtn.addEventListener('click', async () => {
   await ensureAudio();
   if(playing) stopTransport();
   else startTransport();
+}
+
+playBtn.addEventListener('click', toggleTransport);
+
+document.addEventListener('keydown', e => {
+  if(e.code !== 'Space' || e.repeat) return;
+  const tag = (e.target.tagName || '').toLowerCase();
+  if(tag === 'button' || tag === 'select' || tag === 'input' || tag === 'textarea') return;
+  e.preventDefault();
+  toggleTransport();
 });
 
 bpmInput.addEventListener('input', () => {
@@ -1061,6 +1116,11 @@ document.getElementById('fxDelay').addEventListener('input', e => {
 document.getElementById('fxReverb').addEventListener('input', e => {
   fx.reverb = parseInt(e.target.value, 10);
   if(reverbWet) reverbWet.gain.value = fx.reverb / 100 * 0.8;
+});
+
+document.getElementById('vol').addEventListener('input', e => {
+  masterVolume = parseInt(e.target.value, 10);
+  if(master) master.gain.value = masterVolume / 100;
 });
 
 buildUI();
