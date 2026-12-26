@@ -13,7 +13,8 @@ Browser-Music-Box im Retro-Pixelart-Stil. Komplette App in einer einzigen Datei 
 - **Bedienung:** Leertaste = Play/Stop, **Solo**-Button pro Spur isoliert Kanäle, **Master-Lautstärke**-Regler, Tooltips an Pattern-/Song-Zellen, Tastatur-Fokus-Ringe
 - **8 Pattern-Slots** zum Speichern/Laden plus Autosave — inkl. Instrument-Belegung, lokal im Browser (localStorage)
 - **Song-Modus:** Bis zu 8 Patterns zu einer Abfolge verketten; der Transport spielt sie der Reihe nach und stoppt am Ende automatisch
-- **FX-Regler:** Delay und Reverb (Convolver mit generiertem Impulse Response) per Slider, Live regelbar
+- **Spurenspezifische Effects:** Pro Spur Delay-Send, Reverb-Send und Lowpass-Filter (Slider D/R/F in jeder Spur); Defaults passen zum Instrument, Instrumentenwechsel behält die FX-Einstellungen
+- **Mehr Effects global:** Delay- und Reverb-Return, dazu **Chorus** (LFO-moduliertes Delay) und **Drive** (WaveShaper-Sättigung) als Master-Effects — FX-Belegung wird pro Pattern gespeichert
 - **Loop & Record:** Transport spielt alle Spuren synchron im Loop; per REC pro Spur werden Live-Pad-Eingaben quantisiert in die Steps geschrieben (legiert zu Akkorden)
 - **Tempo 60–180 BPM**, Mute, Solo und Clear pro Spur
 - **Retro-Pixelart-UI:** dunkles Panel-Layout mit Titelzeilen, neonfarbene Kacheln, Pixel-Ränder, Playhead-Animation, Hover-/Fokus-States — komplett ohne externe Assets (Web Audio API + CSS)

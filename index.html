@@ -69,6 +69,9 @@
   .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:4px 0; width:100%; justify-content:center; }
   .row .label { font-size:11px; color:#8a8aa3; min-width:64px; }
   .panel-title { width:100%; font-size:11px; color:#ffd319; text-align:left; letter-spacing:2px; border-bottom:2px solid #3a3a55; padding-bottom:6px; }
+  .fx-row { display:flex; gap:12px; margin-top:8px; align-items:center; flex-wrap:wrap; }
+  .fx-ctl { display:flex; align-items:center; gap:4px; font-size:9px; color:#8a8aa3; }
+  .fx-slider { width:64px; accent-color:var(--c,#ffd319); }
   .mini { font-size:10px; padding:5px 8px; }
   .mini.on { background:var(--c,#ffd319); color:#000; }
   .slot.filled, .song-cell.filled { background:#4a4a6a; }
@@ -134,6 +137,11 @@
     <label class="bpm">Delay <input id="fxDelay" type="range" min="0" max="100" value="30"></label>
     <label class="bpm">Reverb <input id="fxReverb" type="range" min="0" max="100" value="20"></label>
   </div>
+  <div class="row">
+    <span class="label">Master</span>
+    <label class="bpm">Chorus <input id="fxChorus" type="range" min="0" max="100" value="0"></label>
+    <label class="bpm">Drive <input id="fxDrive" type="range" min="0" max="100" value="0"></label>
+  </div>
 </div>
 <main id="tracks"></main>
 <div class="panel" id="rollPanel">
@@ -166,20 +174,20 @@ function isBlackKey(m){ return BLACK_KEYS.includes(m % 12); }
 function pitchedPads(notes){ return notes.map(m => ({ label:midiName(m), midi:m })); }
 
 const INSTRUMENTS = {
-  lead: { label:'Lead', family:'pitched', voice:'lead', pads:pitchedPads([57,60,64,67]) },
-  saw: { label:'Saw', family:'pitched', voice:'saw', pads:pitchedPads([45,48,52,55]) },
-  pluck: { label:'Pluck', family:'pitched', voice:'pluck', pads:pitchedPads([69,72,76,79]) },
-  bass: { label:'Bass', family:'pitched', voice:'bass', pads:pitchedPads([33,36,38,40]) },
-  sub: { label:'Sub', family:'pitched', voice:'sub', pads:pitchedPads([33,36,40,43]) },
-  bell: { label:'Bell', family:'pitched', voice:'bell', pads:pitchedPads([81,84,88,93]) },
-  keys: { label:'Keys', family:'pitched', voice:'keys', pads:pitchedPads([60,64,67,72]) },
-  pad: { label:'Pad', family:'chord', voice:'pad', pads:[
+  lead: { label:'Lead', family:'pitched', voice:'lead', fx:{delay:30,reverb:20}, pads:pitchedPads([57,60,64,67]) },
+  saw: { label:'Saw', family:'pitched', voice:'saw', fx:{delay:25,reverb:20}, pads:pitchedPads([45,48,52,55]) },
+  pluck: { label:'Pluck', family:'pitched', voice:'pluck', fx:{delay:35,reverb:15}, pads:pitchedPads([69,72,76,79]) },
+  bass: { label:'Bass', family:'pitched', voice:'bass', fx:{delay:0,reverb:0}, pads:pitchedPads([33,36,38,40]) },
+  sub: { label:'Sub', family:'pitched', voice:'sub', fx:{delay:0,reverb:0}, pads:pitchedPads([33,36,40,43]) },
+  bell: { label:'Bell', family:'pitched', voice:'bell', fx:{delay:30,reverb:30}, pads:pitchedPads([81,84,88,93]) },
+  keys: { label:'Keys', family:'pitched', voice:'keys', fx:{delay:10,reverb:25}, pads:pitchedPads([60,64,67,72]) },
+  pad: { label:'Pad', family:'chord', voice:'pad', fx:{delay:0,reverb:40}, pads:[
     {label:'Am',freqs:[220,261.63,329.63]},
     {label:'F',freqs:[174.61,220,261.63]},
     {label:'C',freqs:[261.63,329.63,392]},
     {label:'G',freqs:[196,246.94,293.66]}
   ]},
-  drum: { label:'Drum', family:'drum', voice:'drum', pads:[
+  drum: { label:'Drum', family:'drum', voice:'drum', fx:{delay:0,reverb:10}, pads:[
     {label:'Kick',drum:'kick'},{label:'Snare',drum:'snare'},{label:'Clap',drum:'clap'},{label:'Hat',drum:'hat'}
   ]}
 };
@@ -188,7 +196,7 @@ function isValidInstrument(id){
   return typeof id === 'string' && Object.prototype.hasOwnProperty.call(INSTRUMENTS, id);
 }
 
-function configureTrack(tr, instId){
+function configureTrack(tr, instId, keepFx){
   if(!isValidInstrument(instId)) return;
   const inst = INSTRUMENTS[instId];
   tr.instrument = instId;
@@ -196,6 +204,7 @@ function configureTrack(tr, instId){
   tr.family = inst.family;
   tr.pads = inst.pads.map(p => ({ ...p }));
   tr.selected = 0;
+  if(!keepFx || !tr.fx) tr.fx = { delay:inst.fx.delay, reverb:inst.fx.reverb, filter:100 };
 }
 
 const TRACK_DEFS = [
@@ -216,8 +225,9 @@ let ctx = null, master = null, delayIn = null, delayWet = null, reverbIn = null,
 let playing = false, bpm = 120, step = 0, nextTime = 0, timer = null, raf = null, playToken = 0;
 let uiStep = 0;
 const uiQueue = [];
-const fx = { delay:30, reverb:20 };
+const fx = { delay:30, reverb:20, chorus:0, drive:0 };
 let masterVolume = 80;
+let driveNode = null, chorusWet = null;
 
 let slots = Array(SLOT_COUNT).fill(null);
 let song = Array(SLOT_COUNT).fill(null);
@@ -255,14 +265,50 @@ function makeImpulse(seconds, decay){
   return buf;
 }
 
+function filterFreq(v){ return 100 * Math.pow(160, v / 100); }
+
+function driveCurve(amount){
+  const n = 1024;
+  const curve = new Float32Array(n);
+  const k = amount / 100 * 20;
+  for(let i = 0; i < n; i++){
+    const x = i * 2 / (n - 1) - 1;
+    curve[i] = k === 0 ? x : Math.tanh(k * x) / Math.tanh(k);
+  }
+  return curve;
+}
+
+function applyTrackFx(tr){
+  if(tr.delaySend) tr.delaySend.gain.value = tr.fx.delay / 100;
+  if(tr.reverbSend) tr.reverbSend.gain.value = tr.fx.reverb / 100;
+  if(tr.filter) tr.filter.frequency.value = filterFreq(tr.fx.filter);
+}
+
 function ensureAudio(){
   if(!ctx){
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
     master.gain.value = masterVolume / 100;
+    driveNode = ctx.createWaveShaper();
+    driveNode.curve = driveCurve(fx.drive);
     const comp = ctx.createDynamicsCompressor();
-    master.connect(comp);
+    master.connect(driveNode);
+    driveNode.connect(comp);
     comp.connect(ctx.destination);
+    chorusWet = ctx.createGain();
+    chorusWet.gain.value = fx.chorus / 100 * 0.6;
+    const chorusDelay = ctx.createDelay(0.1);
+    chorusDelay.delayTime.value = 0.025;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.7;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 0.004;
+    lfo.connect(lfoGain);
+    lfoGain.connect(chorusDelay.delayTime);
+    lfo.start();
+    driveNode.connect(chorusDelay);
+    chorusDelay.connect(chorusWet);
+    chorusWet.connect(comp);
     delayIn = ctx.createGain();
     const delay = ctx.createDelay(1);
     delay.delayTime.value = 0.27;
@@ -286,6 +332,20 @@ function ensureAudio(){
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = noiseBuf.getChannelData(0);
     for(let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    tracks.forEach(tr => {
+      tr.inNode = ctx.createGain();
+      tr.filter = ctx.createBiquadFilter();
+      tr.filter.type = 'lowpass';
+      tr.delaySend = ctx.createGain();
+      tr.reverbSend = ctx.createGain();
+      tr.inNode.connect(tr.filter);
+      tr.filter.connect(master);
+      tr.filter.connect(tr.delaySend);
+      tr.delaySend.connect(delayIn);
+      tr.filter.connect(tr.reverbSend);
+      tr.reverbSend.connect(reverbIn);
+      applyTrackFx(tr);
+    });
   }
   if(ctx.state === 'suspended') return ctx.resume();
   return Promise.resolve();
@@ -305,7 +365,7 @@ function noiseSource(t, dur){
   return src;
 }
 
-function playLead(freq, t, dur = 0.25){
+function playLead(freq, t, dur = 0.25, out){
   const osc = ctx.createOscillator();
   osc.type = 'square';
   osc.frequency.value = freq;
@@ -316,14 +376,12 @@ function playLead(freq, t, dur = 0.25){
   env(g, t, 0.22, 0.005, dur);
   osc.connect(filter);
   filter.connect(g);
-  g.connect(master);
-  g.connect(delayIn);
-  g.connect(reverbIn);
+  g.connect(out);
   osc.start(t);
   osc.stop(t + dur + 0.1);
 }
 
-function playSaw(freq, t, dur = 0.25){
+function playSaw(freq, t, dur = 0.25, out){
   const osc = ctx.createOscillator();
   osc.type = 'sawtooth';
   osc.frequency.value = freq;
@@ -335,14 +393,12 @@ function playSaw(freq, t, dur = 0.25){
   env(g, t, 0.16, 0.005, dur);
   osc.connect(filter);
   filter.connect(g);
-  g.connect(master);
-  g.connect(delayIn);
-  g.connect(reverbIn);
+  g.connect(out);
   osc.start(t);
   osc.stop(t + dur + 0.1);
 }
 
-function playPluck(freq, t, dur = 0.2){
+function playPluck(freq, t, dur = 0.2, out){
   const osc = ctx.createOscillator();
   osc.type = 'triangle';
   osc.frequency.value = freq;
@@ -354,14 +410,12 @@ function playPluck(freq, t, dur = 0.2){
   env(g, t, 0.25, 0.002, dur);
   osc.connect(filter);
   filter.connect(g);
-  g.connect(master);
-  g.connect(delayIn);
-  g.connect(reverbIn);
+  g.connect(out);
   osc.start(t);
   osc.stop(t + dur + 0.1);
 }
 
-function playBass(freq, t, dur = 0.25){
+function playBass(freq, t, dur = 0.25, out){
   const osc = ctx.createOscillator();
   osc.type = 'sawtooth';
   osc.frequency.value = freq;
@@ -372,24 +426,24 @@ function playBass(freq, t, dur = 0.25){
   env(g, t, 0.32, 0.008, dur);
   osc.connect(filter);
   filter.connect(g);
-  g.connect(master);
+  g.connect(out);
   osc.start(t);
   osc.stop(t + dur + 0.1);
 }
 
-function playSub(freq, t, dur = 0.3){
+function playSub(freq, t, dur = 0.3, out){
   const osc = ctx.createOscillator();
   osc.type = 'sine';
   osc.frequency.value = freq;
   const g = ctx.createGain();
   env(g, t, 0.5, 0.01, dur);
   osc.connect(g);
-  g.connect(master);
+  g.connect(out);
   osc.start(t);
   osc.stop(t + dur + 0.1);
 }
 
-function playBell(freq, t, dur = 1.1){
+function playBell(freq, t, dur = 1.1, out){
   [[1, 0.16, 1], [2.01, 0.05, 0.45], [2.76, 0.03, 0.32]].forEach(([mult, vol, ratio]) => {
     const osc = ctx.createOscillator();
     osc.type = 'sine';
@@ -398,15 +452,13 @@ function playBell(freq, t, dur = 1.1){
     const decay = dur * ratio;
     env(g, t, vol, 0.004, decay);
     osc.connect(g);
-    g.connect(master);
-    g.connect(delayIn);
-    g.connect(reverbIn);
+    g.connect(out);
     osc.start(t);
     osc.stop(t + decay + 0.1);
   });
 }
 
-function playKeys(freq, t, dur = 0.5){
+function playKeys(freq, t, dur = 0.5, out){
   [[1, 0.2, 1], [2, 0.06, 0.5]].forEach(([mult, vol, ratio]) => {
     const osc = ctx.createOscillator();
     osc.type = 'sine';
@@ -415,14 +467,13 @@ function playKeys(freq, t, dur = 0.5){
     const decay = dur * ratio;
     env(g, t, vol, 0.005, decay);
     osc.connect(g);
-    g.connect(master);
-    g.connect(reverbIn);
+    g.connect(out);
     osc.start(t);
     osc.stop(t + decay + 0.1);
   });
 }
 
-function playPad(freqs, t){
+function playPad(freqs, t, out){
   freqs.forEach(freq => {
     [-6, 6].forEach(detune => {
       const osc = ctx.createOscillator();
@@ -439,15 +490,14 @@ function playPad(freqs, t){
       g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
       osc.connect(filter);
       filter.connect(g);
-      g.connect(master);
-      g.connect(reverbIn);
+      g.connect(out);
       osc.start(t);
       osc.stop(t + 2.3);
     });
   });
 }
 
-function playDrum(kind, t){
+function playDrum(kind, t, out){
   if(kind === 'kick'){
     const osc = ctx.createOscillator();
     osc.type = 'sine';
@@ -456,7 +506,7 @@ function playDrum(kind, t){
     const g = ctx.createGain();
     env(g, t, 0.9, 0.004, 0.32);
     osc.connect(g);
-    g.connect(master);
+    g.connect(out);
     osc.start(t);
     osc.stop(t + 0.4);
   } else if(kind === 'snare'){
@@ -468,14 +518,14 @@ function playDrum(kind, t){
     env(g, t, 0.4, 0.002, 0.18);
     n.connect(hp);
     hp.connect(g);
-    g.connect(master);
+    g.connect(out);
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
     osc.frequency.value = 180;
     const g2 = ctx.createGain();
     env(g2, t, 0.25, 0.002, 0.1);
     osc.connect(g2);
-    g2.connect(master);
+    g2.connect(out);
     osc.start(t);
     osc.stop(t + 0.15);
   } else if(kind === 'clap'){
@@ -489,7 +539,7 @@ function playDrum(kind, t){
       env(g, t + offset, 0.35, 0.002, offset === 0.04 ? 0.12 : 0.03);
       n.connect(bp);
       bp.connect(g);
-      g.connect(master);
+      g.connect(out);
     });
   } else {
     const n = noiseSource(t, 0.08);
@@ -500,25 +550,26 @@ function playDrum(kind, t){
     env(g, t, 0.25, 0.002, 0.05);
     n.connect(hp);
     hp.connect(g);
-    g.connect(master);
+    g.connect(out);
   }
 }
 
 function triggerValue(tr, v, t, dur){
   const inst = INSTRUMENTS[tr.instrument];
+  const out = tr.inNode || master;
   if(inst.family === 'pitched'){
     const freq = midiToFreq(v);
-    if(inst.voice === 'lead') playLead(freq, t, dur);
-    else if(inst.voice === 'saw') playSaw(freq, t, dur);
-    else if(inst.voice === 'pluck') playPluck(freq, t, dur);
-    else if(inst.voice === 'bass') playBass(freq, t, dur);
-    else if(inst.voice === 'sub') playSub(freq, t, dur);
-    else if(inst.voice === 'bell') playBell(freq, t, dur);
-    else playKeys(freq, t, dur);
+    if(inst.voice === 'lead') playLead(freq, t, dur, out);
+    else if(inst.voice === 'saw') playSaw(freq, t, dur, out);
+    else if(inst.voice === 'pluck') playPluck(freq, t, dur, out);
+    else if(inst.voice === 'bass') playBass(freq, t, dur, out);
+    else if(inst.voice === 'sub') playSub(freq, t, dur, out);
+    else if(inst.voice === 'bell') playBell(freq, t, dur, out);
+    else playKeys(freq, t, dur, out);
   } else if(inst.family === 'chord'){
-    playPad(tr.pads[v].freqs, t);
+    playPad(tr.pads[v].freqs, t, out);
   } else {
-    playDrum(tr.pads[v].drum, t);
+    playDrum(tr.pads[v].drum, t, out);
   }
 }
 
@@ -658,7 +709,8 @@ function serialize(){
   return {
     steps: tracks.map(t => t.steps.map(arr => arr.map(n => ({ v:n.v, l:n.l })))),
     selected: tracks.map(t => t.selected),
-    instruments: tracks.map(t => t.instrument)
+    instruments: tracks.map(t => t.instrument),
+    fx: tracks.map(t => ({ delay:t.fx.delay, reverb:t.fx.reverb, filter:t.fx.filter }))
   };
 }
 
@@ -685,6 +737,15 @@ function applyData(data){
       if(i < tracks.length && isValidInstrument(id)) configureTrack(tracks[i], id);
     });
   }
+  if(Array.isArray(data.fx)){
+    data.fx.forEach((f, i) => {
+      const tr = tracks[i];
+      if(!tr || !f || typeof f !== 'object') return;
+      ['delay', 'reverb', 'filter'].forEach(k => {
+        if(Number.isInteger(f[k]) && f[k] >= 0 && f[k] <= 100) tr.fx[k] = f[k];
+      });
+    });
+  }
   tracks.forEach((t, i) => {
     const s = data.steps[i];
     if(Array.isArray(s) && s.length === STEPS) t.steps = s.map(v => normalizeStepValue(t, v));
@@ -694,6 +755,10 @@ function applyData(data){
   tracks.forEach((t, ti) => {
     if(t.nameEl) t.nameEl.textContent = t.name;
     if(t.instEl) t.instEl.value = t.instrument;
+    if(t.fxDelayEl) t.fxDelayEl.value = t.fx.delay;
+    if(t.fxReverbEl) t.fxReverbEl.value = t.fx.reverb;
+    if(t.fxFilterEl) t.fxFilterEl.value = t.fx.filter;
+    applyTrackFx(t);
     renderPads(t, ti);
     renderSteps(t, ti);
   });
@@ -969,7 +1034,7 @@ function buildUI(){
     tr.instEl = sel;
     sel.addEventListener('change', () => {
       const oldFamily = tr.family;
-      configureTrack(tr, sel.value);
+      configureTrack(tr, sel.value, true);
       if(oldFamily !== tr.family) tr.steps = Array.from({ length:STEPS }, () => []);
       tr.nameEl.textContent = tr.name;
       renderPads(tr, ti);
@@ -1087,6 +1152,35 @@ function buildUI(){
     }
     section.appendChild(steps);
 
+    const fxRow = document.createElement('div');
+    fxRow.className = 'fx-row';
+    const mkSlider = (key, label, title) => {
+      const lab = document.createElement('label');
+      lab.className = 'fx-ctl';
+      const span = document.createElement('span');
+      span.textContent = label;
+      const sl = document.createElement('input');
+      sl.type = 'range';
+      sl.min = 0;
+      sl.max = 100;
+      sl.value = tr.fx[key];
+      sl.className = 'fx-slider';
+      sl.title = title;
+      sl.addEventListener('input', () => {
+        tr.fx[key] = parseInt(sl.value, 10);
+        applyTrackFx(tr);
+        persistAuto();
+      });
+      lab.appendChild(span);
+      lab.appendChild(sl);
+      fxRow.appendChild(lab);
+      return sl;
+    };
+    tr.fxDelayEl = mkSlider('delay', 'D', 'Delay-Send');
+    tr.fxReverbEl = mkSlider('reverb', 'R', 'Reverb-Send');
+    tr.fxFilterEl = mkSlider('filter', 'F', 'Filter (Lowpass, 100 = offen)');
+    section.appendChild(fxRow);
+
     tracksEl.appendChild(section);
     renderPads(tr, ti);
     renderSteps(tr, ti);
@@ -1181,6 +1275,16 @@ document.getElementById('fxReverb').addEventListener('input', e => {
 document.getElementById('vol').addEventListener('input', e => {
   masterVolume = parseInt(e.target.value, 10);
   if(master) master.gain.value = masterVolume / 100;
+});
+
+document.getElementById('fxChorus').addEventListener('input', e => {
+  fx.chorus = parseInt(e.target.value, 10);
+  if(chorusWet) chorusWet.gain.value = fx.chorus / 100 * 0.6;
+});
+
+document.getElementById('fxDrive').addEventListener('input', e => {
+  fx.drive = parseInt(e.target.value, 10);
+  if(driveNode) driveNode.curve = driveCurve(fx.drive);
 });
 
 buildUI();
